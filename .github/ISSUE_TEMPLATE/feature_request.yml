@@ -1,0 +1,15 @@
+name: Feature request
+description: Another resource, agent or rule
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is left behind, or what is missing?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should ghostsweep do?
+      description: How can it tell for sure that the resource is no longer needed?

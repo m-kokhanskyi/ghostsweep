@@ -1,0 +1,29 @@
+//! ghostsweep: find and clean up resources left behind by dead AI agent sessions.
+
+pub mod assess;
+pub mod claude;
+pub mod cleanups;
+pub mod config;
+pub mod disk;
+pub mod docker;
+pub mod executor;
+pub mod git;
+pub mod install;
+pub mod log;
+pub mod notify;
+pub mod os;
+pub mod pass;
+pub mod report;
+pub mod rule;
+pub mod session;
+pub mod simulator;
+pub mod snapshot;
+pub mod stats;
+pub mod teardown;
+pub mod telemetry;
+pub mod text;
+pub mod trash;
+pub mod trust;
+pub mod ui;
+pub mod update;
+pub mod used;

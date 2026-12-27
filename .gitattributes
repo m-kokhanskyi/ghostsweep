@@ -1,0 +1,3 @@
+# The same bytes on every system: tests and install.sh read these files.
+* text=auto eol=lf
+*.icns binary

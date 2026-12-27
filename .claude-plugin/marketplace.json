@@ -1,0 +1,22 @@
+{
+  "name": "ghostsweep",
+  "owner": {
+    "name": "Maksym Kokhanskyi"
+  },
+  "description": "Cleans up processes, emulators, simulators, docker stacks and build output left behind by dead Claude Code sessions.",
+  "plugins": [
+    {
+      "name": "ghostsweep",
+      "source": "./plugin",
+      "description": "SessionEnd hook that hands the ending session to ghostsweep, and a /ghostsweep skill that shows its status.",
+      "category": "productivity",
+      "keywords": [
+        "cleanup",
+        "processes",
+        "emulators",
+        "docker",
+        "disk"
+      ]
+    }
+  ]
+}

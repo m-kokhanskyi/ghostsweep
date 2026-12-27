@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 977 518" width="977" height="518" role="img" aria-label="The resources tab: demo sessions with what they left running">
+<rect width="977" height="518" rx="10" fill="#0d1117"/><rect x=".5" y=".5" width="976" height="517" rx="10" fill="none" stroke="#30363d"/>
+<circle cx="20" cy="20" r="6" fill="#ff5f56"/>
+<circle cx="40" cy="20" r="6" fill="#ffbd2e"/>
+<circle cx="60" cy="20" r="6" fill="#27c93f"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="14" xml:space="preserve">
+<text x="18.0" y="58" fill="#e6edf3" textLength="84.0" lengthAdjust="spacingAndGlyphs" font-weight="bold">ghostsweep</text>
+<text x="118.8" y="58" fill="#56d364" textLength="33.6" lengthAdjust="spacingAndGlyphs">auto</text>
+<text x="169.2" y="58" fill="#56d364" textLength="67.2" lengthAdjust="spacingAndGlyphs">timer on</text>
+<text x="253.2" y="58" fill="#e6edf3" textLength="134.4" lengthAdjust="spacingAndGlyphs" opacity=".6">last pass 4m ago</text>
+<text x="18.0" y="77" fill="#ff7b72" textLength="84.0" lengthAdjust="spacingAndGlyphs">6 to clean</text>
+<text x="118.8" y="77" fill="#e3b341" textLength="100.8" lengthAdjust="spacingAndGlyphs">0 to look at</text>
+<text x="236.4" y="77" fill="#e6edf3" textLength="168.0" lengthAdjust="spacingAndGlyphs">4 kept in 5 sessions</text>
+<path d="M22.2 91.5H26.4M22.2 91.5V101" stroke="#484f58" fill="none"/>
+<path d="M118.8 91.5H950.4" stroke="#484f58" fill="none"/>
+<path d="M950.4 91.5H954.6M954.6 91.5V101" stroke="#484f58" fill="none"/>
+<text x="34.8" y="96" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs">Resources</text>
+<path d="M22.2 101V110.5M22.2 110.5V120" stroke="#484f58" fill="none"/>
+<text x="26.4" y="115" fill="#e6edf3" textLength="8.4" lengthAdjust="spacingAndGlyphs">▾</text>
+<text x="43.2" y="115" fill="#ff7b72" textLength="8.4" lengthAdjust="spacingAndGlyphs">●</text>
+<text x="60.0" y="115" fill="#e6edf3" textLength="184.8" lengthAdjust="spacingAndGlyphs" font-weight="bold">Fix the login redirect</text>
+<text x="261.6" y="115" fill="#e6edf3" textLength="142.8" lengthAdjust="spacingAndGlyphs" opacity=".6">archived, idle 5h</text>
+<path d="M954.6 101V110.5M954.6 110.5V120" stroke="#484f58" fill="none"/>
+<text x="421.2" y="115" fill="#e6edf3" textLength="268.8" lengthAdjust="spacingAndGlyphs">2 processes, 412 MB build output</text>
+<path d="M22.2 120V129.5M22.2 129.5V139" stroke="#484f58" fill="none"/>
+<text x="60.0" y="134" fill="#ff7b72" textLength="42.0" lengthAdjust="spacingAndGlyphs">clean</text>
+<text x="110.4" y="134" fill="#e6edf3" textLength="42.0" lengthAdjust="spacingAndGlyphs" opacity=".6">build</text>
+<text x="219.6" y="134" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs" opacity=".6">412 MB</text>
+<path d="M954.6 120V129.5M954.6 129.5V139" stroke="#484f58" fill="none"/>
+<text x="286.8" y="134" fill="#e6edf3" textLength="403.2" lengthAdjust="spacingAndGlyphs">~/Projects/shop/.claude/worktrees/fix-login/dist</text>
+<path d="M22.2 139V148.5M22.2 148.5V158" stroke="#484f58" fill="none"/>
+<text x="60.0" y="153" fill="#ff7b72" textLength="42.0" lengthAdjust="spacingAndGlyphs">clean</text>
+<text x="110.4" y="153" fill="#e6edf3" textLength="58.8" lengthAdjust="spacingAndGlyphs" opacity=".6">process</text>
+<text x="253.2" y="153" fill="#e6edf3" textLength="16.8" lengthAdjust="spacingAndGlyphs" opacity=".6">2s</text>
+<path d="M954.6 139V148.5M954.6 148.5V158" stroke="#484f58" fill="none"/>
+<text x="286.8" y="153" fill="#e6edf3" textLength="176.4" lengthAdjust="spacingAndGlyphs">node vite --port 5173</text>
+<path d="M22.2 158V167.5M22.2 167.5V177" stroke="#484f58" fill="none"/>
+<text x="60.0" y="172" fill="#ff7b72" textLength="42.0" lengthAdjust="spacingAndGlyphs">clean</text>
+<text x="110.4" y="172" fill="#e6edf3" textLength="58.8" lengthAdjust="spacingAndGlyphs" opacity=".6">process</text>
+<text x="253.2" y="172" fill="#e6edf3" textLength="16.8" lengthAdjust="spacingAndGlyphs" opacity=".6">2s</text>
+<path d="M954.6 158V167.5M954.6 167.5V177" stroke="#484f58" fill="none"/>
+<text x="286.8" y="172" fill="#e6edf3" textLength="218.4" lengthAdjust="spacingAndGlyphs">node server.js --port 4000</text>
+<path d="M22.2 177V186.5M22.2 186.5V196" stroke="#484f58" fill="none"/>
+<rect x="26.4" y="177" width="33.6" height="19" fill="#1f4b7a"/>
+<text x="26.4" y="191" fill="#ffffff" textLength="25.2" lengthAdjust="spacingAndGlyphs">▾ ●</text>
+<rect x="60.0" y="177" width="210.0" height="19" fill="#1f4b7a"/>
+<text x="60.0" y="191" fill="#ffffff" textLength="210.0" lengthAdjust="spacingAndGlyphs" font-weight="bold">Checkout end-to-end tests</text>
+<rect x="270.0" y="177" width="680.4" height="19" fill="#1f4b7a"/>
+<text x="286.8" y="191" fill="#ffffff" textLength="159.6" lengthAdjust="spacingAndGlyphs">archived, idle 1d2h</text>
+<text x="463.2" y="191" fill="#ffffff" textLength="252.0" lengthAdjust="spacingAndGlyphs">1 process, 236 MB build output</text>
+<path d="M954.6 177V186.5M954.6 186.5V196" stroke="#484f58" fill="none"/>
+<path d="M22.2 196V205.5M22.2 205.5V215" stroke="#484f58" fill="none"/>
+<text x="60.0" y="210" fill="#ff7b72" textLength="42.0" lengthAdjust="spacingAndGlyphs">clean</text>
+<text x="110.4" y="210" fill="#e6edf3" textLength="42.0" lengthAdjust="spacingAndGlyphs" opacity=".6">build</text>
+<text x="219.6" y="210" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs" opacity=".6">236 MB</text>
+<path d="M954.6 196V205.5M954.6 205.5V215" stroke="#484f58" fill="none"/>
+<text x="286.8" y="210" fill="#e6edf3" textLength="445.2" lengthAdjust="spacingAndGlyphs">~/Projects/shop/.claude/worktrees/checkout-tests/dist</text>
+<path d="M22.2 215V224.5M22.2 224.5V234" stroke="#484f58" fill="none"/>
+<text x="60.0" y="229" fill="#ff7b72" textLength="42.0" lengthAdjust="spacingAndGlyphs">clean</text>
+<text x="110.4" y="229" fill="#e6edf3" textLength="58.8" lengthAdjust="spacingAndGlyphs" opacity=".6">process</text>
+<text x="253.2" y="229" fill="#e6edf3" textLength="16.8" lengthAdjust="spacingAndGlyphs" opacity=".6">2s</text>
+<path d="M954.6 215V224.5M954.6 224.5V234" stroke="#484f58" fill="none"/>
+<text x="286.8" y="229" fill="#e6edf3" textLength="210.0" lengthAdjust="spacingAndGlyphs">node playwright test --ui</text>
+<path d="M22.2 234V243.5M22.2 243.5V253" stroke="#484f58" fill="none"/>
+<text x="26.4" y="248" fill="#e6edf3" textLength="8.4" lengthAdjust="spacingAndGlyphs">▸</text>
+<text x="43.2" y="248" fill="#ff7b72" textLength="8.4" lengthAdjust="spacingAndGlyphs">●</text>
+<text x="60.0" y="248" fill="#e6edf3" textLength="126.0" lengthAdjust="spacingAndGlyphs" font-weight="bold">New search page</text>
+<text x="202.8" y="248" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs" opacity=".6">idle 1d7h</text>
+<path d="M954.6 234V243.5M954.6 243.5V253" stroke="#484f58" fill="none"/>
+<text x="295.2" y="248" fill="#e6edf3" textLength="252.0" lengthAdjust="spacingAndGlyphs">1 process, 148 MB build output</text>
+<path d="M22.2 253V262.5M22.2 262.5V272" stroke="#484f58" fill="none"/>
+<text x="26.4" y="267" fill="#e6edf3" textLength="8.4" lengthAdjust="spacingAndGlyphs">▸</text>
+<text x="43.2" y="267" fill="#56d364" textLength="8.4" lengthAdjust="spacingAndGlyphs">●</text>
+<text x="60.0" y="267" fill="#e6edf3" textLength="235.2" lengthAdjust="spacingAndGlyphs" font-weight="bold">Payments: retry failed cards</text>
+<text x="312.0" y="267" fill="#e6edf3" textLength="134.4" lengthAdjust="spacingAndGlyphs" opacity=".6">running, idle 3s</text>
+<path d="M954.6 253V262.5M954.6 262.5V272" stroke="#484f58" fill="none"/>
+<text x="463.2" y="267" fill="#e6edf3" textLength="92.4" lengthAdjust="spacingAndGlyphs">2 processes</text>
+<path d="M22.2 272V281.5M22.2 281.5V291" stroke="#484f58" fill="none"/>
+<text x="26.4" y="286" fill="#e6edf3" textLength="8.4" lengthAdjust="spacingAndGlyphs">▸</text>
+<text x="43.2" y="286" fill="#e6edf3" textLength="8.4" lengthAdjust="spacingAndGlyphs" opacity=".6">●</text>
+<text x="60.0" y="286" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs" font-weight="bold">Dark mode</text>
+<text x="152.4" y="286" fill="#e6edf3" textLength="58.8" lengthAdjust="spacingAndGlyphs" opacity=".6">idle 2h</text>
+<path d="M954.6 272V281.5M954.6 281.5V291" stroke="#484f58" fill="none"/>
+<text x="228.0" y="286" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs">1 process</text>
+<path d="M22.2 291V300.5M22.2 300.5V310" stroke="#484f58" fill="none"/>
+<path d="M954.6 291V300.5M954.6 300.5V310" stroke="#484f58" fill="none"/>
+<path d="M22.2 310V319.5M22.2 319.5V329" stroke="#484f58" fill="none"/>
+<path d="M954.6 310V319.5M954.6 319.5V329" stroke="#484f58" fill="none"/>
+<path d="M22.2 329V338.5M22.2 338.5V348" stroke="#484f58" fill="none"/>
+<path d="M954.6 329V338.5M954.6 338.5V348" stroke="#484f58" fill="none"/>
+<path d="M22.2 357.5H26.4M22.2 348V357.5" stroke="#484f58" fill="none"/>
+<path d="M26.4 357.5H950.4" stroke="#484f58" fill="none"/>
+<path d="M950.4 357.5H954.6M954.6 348V357.5" stroke="#484f58" fill="none"/>
+<path d="M22.2 376.5H26.4M22.2 376.5V386" stroke="#484f58" fill="none"/>
+<path d="M26.4 376.5H950.4" stroke="#484f58" fill="none"/>
+<path d="M950.4 376.5H954.6M954.6 376.5V386" stroke="#484f58" fill="none"/>
+<path d="M22.2 386V395.5M22.2 395.5V405" stroke="#484f58" fill="none"/>
+<text x="26.4" y="400" fill="#e6edf3" textLength="168.0" lengthAdjust="spacingAndGlyphs">local_checkout-tests</text>
+<path d="M954.6 386V395.5M954.6 395.5V405" stroke="#484f58" fill="none"/>
+<path d="M22.2 405V414.5M22.2 414.5V424" stroke="#484f58" fill="none"/>
+<text x="26.4" y="419" fill="#e6edf3" textLength="403.2" lengthAdjust="spacingAndGlyphs" opacity=".6">~/Projects/shop/.claude/worktrees/checkout-tests</text>
+<path d="M954.6 405V414.5M954.6 414.5V424" stroke="#484f58" fill="none"/>
+<path d="M22.2 424V433.5M22.2 433.5V443" stroke="#484f58" fill="none"/>
+<text x="26.4" y="438" fill="#e6edf3" textLength="268.8" lengthAdjust="spacingAndGlyphs">2 to clean, 0 to look at, 0 kept</text>
+<path d="M954.6 424V433.5M954.6 433.5V443" stroke="#484f58" fill="none"/>
+<path d="M22.2 452.5H26.4M22.2 443V452.5" stroke="#484f58" fill="none"/>
+<path d="M26.4 452.5H950.4" stroke="#484f58" fill="none"/>
+<path d="M950.4 452.5H954.6M954.6 443V452.5" stroke="#484f58" fill="none"/>
+<text x="18.0" y="495" fill="#e6edf3" textLength="58.8" lengthAdjust="spacingAndGlyphs" opacity=".6">↑↓ move</text>
+<text x="93.6" y="495" fill="#e6edf3" textLength="84.0" lengthAdjust="spacingAndGlyphs" opacity=".6">enter open</text>
+<text x="194.4" y="495" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs" opacity=".6">x stop</text>
+<text x="261.6" y="495" fill="#e6edf3" textLength="126.0" lengthAdjust="spacingAndGlyphs" opacity=".6">a add exception</text>
+<text x="404.4" y="495" fill="#e6edf3" textLength="92.4" lengthAdjust="spacingAndGlyphs" opacity=".6">c clean now</text>
+<text x="513.6" y="495" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs" opacity=".6">m mode</text>
+<text x="580.8" y="495" fill="#e6edf3" textLength="92.4" lengthAdjust="spacingAndGlyphs" opacity=".6">tab cleaned</text>
+<text x="690.0" y="495" fill="#e6edf3" textLength="75.6" lengthAdjust="spacingAndGlyphs" opacity=".6">r refresh</text>
+<text x="782.4" y="495" fill="#e6edf3" textLength="50.4" lengthAdjust="spacingAndGlyphs" opacity=".6">q quit</text>
+</g></svg>

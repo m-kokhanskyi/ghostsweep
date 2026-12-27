@@ -1,0 +1,190 @@
+teardown teardown /u/Projects/app/.claude/worktrees/old → ok [teardown]  · bin/down
+  true true Some(("Shut down leftover services", "old"))
+stop pid 11 node server.js --port 3000 → terminated [session-archived] local_old · session is archived; inactive 2h > 1h
+  true true Some(("Stopped 1 process", "local_old"))
+stop pid 12 ~/Library/Android/sdk/emulator/qemu/darw…o -no-boot-anim -no-metrics -no-snapshot → emulator stopped [session-archived] local_old · session is archived; inactive 2h > 1h
+  true true Some(("Stopped 1 emulator", "local_old"))
+delete dir /u/Projects/app/.claude/worktrees/old/build → deleted 2.0 GB [artifacts-stale] local_old · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 2.0 GB", "old"))
+delete dir /u/Projects/app/.claude/worktrees/old/a b/dist → deleted 512 B [artifacts-stale] local_old · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 512 B", "old"))
+delete dir /u/Projects/app/.claude/worktrees/old/empty → deleted 0 B [artifacts-stale] local_old · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("1 empty folder removed", "old"))
+teardown teardown /u/Projects/plain → failed (Some(1)): control: node is not installed [teardown]  · make down
+  true true None
+teardown teardown /u/Projects/site/.claude/worktrees/t → timed out [teardown]  · make down
+  true true None
+teardown teardown /u/Projects/site/.claude/worktrees/u → could not start: no such file [teardown]  · make down
+  true true None
+skip teardown /u/Projects/site/.claude/worktrees/v → skipped [teardown]  · repository not trusted (ghostsweep trust <repo>)
+  true true None
+would reap pid 13 node a.js → - [session-archived] local_old · session is archived; inactive 2h > 1h
+  true false None
+would reap dir /u/Projects/app/.claude/worktrees/old/build → - [artifacts-stale] local_old · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true false None
+stop pid 21 adb -s emulator-5554 shell → killed [session-archived] local_a · session is archived; inactive 2h > 1h
+  true true Some(("Stopped 1 process", "Fix login"))
+stop pid 22 node --run emulator → already gone [session-archived] local_a · session is archived; inactive 2h > 1h
+  true true None
+stop pid 23 node x.js → pid reused, skipped [session-archived] local_a · session is archived; inactive 2h > 1h
+  true true None
+stop pid 24 node y.js → failed: Operation not permitted [session-archived] local_a · session is archived; inactive 2h > 1h
+  true true None
+stop pid 25 qemu-system-aarch64 -avd Pixel_9 -no-window → killed [session-archived] local_a · session is archived; inactive 2h > 1h
+  true true Some(("Stopped 1 emulator", "Fix login"))
+stop pid 26 /sdk/emulator/emulator @x → terminated [session-archived] local_a · session is archived; inactive 2h > 1h
+  true true Some(("Stopped 1 emulator", "Fix login"))
+stop pid 27 qemu-system-aarch64 -avd Pixel_9 -no-window → failed: still running [session-archived] local_a · session is archived; inactive 2h > 1h
+  true true None
+stop pid 28  → terminated [session-archived] local_a · heuristic: orphan; session is archived; inactive 2h > 1h
+  true true Some(("Stopped 1 process", "Fix login"))
+shutdown simulator iPhone 17 Pro 3F2504E0-4F89-11D3-9A0C-0305E82C3301 → shut down [simulator-stale]  · nobody used it for 5h
+  true true Some(("Stopped 1 simulator", "iOS simulators"))
+shutdown simulator iPad 3F2504E0-4F89-11D3-9A0C-0305E82C3301 → failed: simctl does not answer [simulator-stale]  · nobody used it for 5h
+  true true None
+compose down compose app-wt → down [session-archived] local_a · session is archived; inactive 2h > 1h
+  true true Some(("Stopped 1 docker stack", "Fix login"))
+compose down compose app-db → failed: network in use [session-archived] local_a · session is archived; inactive 2h > 1h
+  true true None
+delete dir /u/Projects/app/.claude/worktrees/a/node_modules → deleted 1.2 GB [artifacts-stale] local_a · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 1.2 GB", "Fix login"))
+delete dir /u/Projects/app/.claude/worktrees/a/target → failed: not ignored any more [artifacts-stale] local_a · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true None
+delete dir /elsewhere/wt/dist → deleted 5.0 MB [artifacts-stale] local_a · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 5.0 MB", "Fix login"))
+keep dir /u/Projects/app/.claude/worktrees/a/dist → - [in-use-again] local_a · a process works in this worktree
+  false false None
+keep pid 29 zsh → - [session-recent] local_a · idle 1m
+  false false None
+report compose odd → - [sources-incomplete]  · unreadable
+  false false None
+keep simulator iPhone 17 3F2504E0-4F89-11D3-9A0C-0305E82C3301 → - [simulator-recent]  · in use
+  false false None
+report pid 30 qemu-system-aarch64 -avd Pixel_9 -no-window → - [emulator-unresponsive] local_a · no answer
+  false false None
+skip teardown /u/Projects/app/.claude/worktrees/a → skipped [teardown] local_a · project file changed since it was trusted
+  true true None
+skip teardown /u/Projects/app/.claude/worktrees/a → skipped [teardown] local_a · project file invalid: line 1
+  true true None
+stop pid 31 vite → terminated [manual] local_b · stopped by hand in the UI
+  true true Some(("Stopped 1 process", "Chat header"))
+delete dir /u/Projects/site/.claude/worktrees/b/.next → deleted 88 MB [manual] local_b · stopped by hand in the UI
+  true true Some(("Cleaned 88 MB", "Chat header"))
+stop pid 32 vite → already gone [manual] local_b · stopped by hand in the UI
+  true true None
+compose down compose lonely → down [manual]  · stopped by hand in the UI
+  true true Some(("Stopped 1 docker stack", "compose lonely"))
+stop pid 33 orphan --x → killed [manual]  · stopped by hand in the UI
+  true true Some(("Stopped 1 process", "pid 33 orphan --x"))
+delete dir /u/Projects/site/.claude/worktrees/b/dist → deleted 10 KB [artifacts-stale] local_b · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 10 KB", "Chat header"))
+teardown teardown /u/Projects/app/.claude/worktrees/c → ok [teardown] local_c · bin/down --all
+  true true Some(("Shut down leftover services", "Payments"))
+teardown teardown /u/Projects/app/.claude/worktrees/c → ok [teardown] local_c · bin/down --all
+  true true Some(("Shut down leftover services", "Payments"))
+compose down compose app-c → down [session-deleted] local_c · session was deleted
+  true true Some(("Stopped 1 docker stack", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg0/dist → deleted 1.0 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 1.0 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg1/dist → deleted 2.0 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 2.0 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg2/dist → deleted 3.0 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 3.0 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg3/dist → deleted 4.0 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 4.0 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg4/dist → deleted 5.0 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 5.0 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg5/dist → deleted 6.0 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 6.0 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg6/dist → deleted 7.0 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 7.0 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg7/dist → deleted 8.0 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 8.0 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg8/dist → deleted 9.0 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 9.0 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg9/dist → deleted 10 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 10 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg10/dist → deleted 11 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 11 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg11/dist → deleted 12 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 12 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg12/dist → deleted 13 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 13 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/c/pkg13/dist → deleted 14 KB [artifacts-stale] local_c · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 14 KB", "Payments"))
+delete dir /u/Projects/app/.claude/worktrees/a/dist → deleted 3.0 GB [artifacts-stale] local_a · in /u/Projects/app; session is archived; inactive 2h > 1h
+  true true Some(("Cleaned 3.0 GB", "Fix login"))
+Some(("Cleaned 6.3 GB, stopped 3 emulators, 1 simulator, 5 processes, 3 docker stacks", "Fix login, iOS simulators and 9 more sessions · 8 failed"))
+
+Since 2026-11-10
+
+                     today    7 days  all time
+disk freed          3.0 GB    4.3 GB    6.3 GB
+memory freed           0 B    5.1 GB    5.1 GB
+build dirs              16        19        22
+processes                0         4         5
+emulators                0         2         3
+simulators               0         1         1
+docker stacks            1         3         3
+teardowns                2         2         3
+failed                   0         5         8
+
+Memory is counted since 2026-12-20
+
+4 of these were done by hand
+
+By day
+  Dec 11                                0 B  0 stopped
+  Dec 12                                0 B  0 stopped
+  Dec 13                                0 B  0 stopped
+  Dec 14                                0 B  0 stopped
+  Dec 15                                0 B  0 stopped
+  Dec 16                                0 B  0 stopped
+  Dec 17                                0 B  0 stopped
+  Dec 18                                0 B  0 stopped
+  Dec 19                                0 B  0 stopped
+  Dec 20  ██████████                 1.2 GB  6 stopped
+  Dec 21                                0 B  0 stopped
+  Dec 22  █                           88 MB  3 stopped
+  Dec 23                                0 B  0 stopped
+  Dec 24  ████████████████████████   3.0 GB  3 stopped
+
+Disk freed by project
+  app                   ████████████████████████   6.2 GB
+  site                  █                           88 MB
+  other worktrees       █                          5.0 MB
+
+Latest cleanup: Today at 17:53  (3.0 GB, 2 sessions)
+  17:53   3.0 GB  Fix login  (app, 1 folder)
+  17:52   105 KB  Payments  (app, 1 docker stack, 14 folders, 2 teardowns)
+
+Today, earlier  (10 KB, 1 session)
+  07:00    10 KB  Chat header  (site, 1 folder)
+
+Tue, 22 Dec  (88 MB, 3 sessions)
+  12:00    88 MB  Chat header  (site, 1 process, 1 folder, by hand)
+  12:01           compose lonely  (1 docker stack, by hand)
+  12:01   9.0 KB  pid 33 orphan --x  (1 process, by hand)
+
+Sun, 20 Dec  (1.2 GB, 3 sessions)
+  08:04   1.2 GB  ! Fix login  (app, 2 emulators, 2 processes, 1 docker stack, 2 folders)
+  08:01           ! iOS simulators  ()
+  08:01           iOS simulators  (1 simulator)
+
+Thu, 10 Dec  (3 sessions)
+  10:01           ! u  (site)
+  10:00           ! /u/Projects/plain  ()
+  10:00           ! t  (site)
+
+Fix login: [("why", "Session is archived, quiet for 2h"), ("worktree", "a"), ("3.0 GB", "dist")]
+Payments: [("why", "Session was deleted"), ("worktree", "c"), ("teardown", "bin/down --all"), ("stack", "app-c"), ("14 KB", "pkg13/dist"), ("13 KB", "pkg12/dist"), ("12 KB", "pkg11/dist"), ("11 KB", "pkg10/dist"), ("10 KB", "pkg9/dist"), ("9.0 KB", "pkg8/dist"), ("8.0 KB", "pkg7/dist"), ("7.0 KB", "pkg6/dist"), ("6.0 KB", "pkg5/dist"), ("5.0 KB", "pkg4/dist"), ("", "and 4 more")]
+Chat header: [("why", "Session is archived, quiet for 2h"), ("worktree", "b"), ("10 KB", "dist")]
+Chat header: [("why", "Stopped by hand"), ("worktree", "b"), ("process", "vite"), ("88 MB", ".next")]
+compose lonely: [("why", "Stopped by hand"), ("stack", "lonely")]
+pid 33 orphan --x: [("why", "Stopped by hand"), ("process", "orphan --x")]
+Fix login: [("failed", "stop node y.js: failed: Operation not permitted"), ("failed", "stop qemu-system-aarch64 -avd Pixel_9 -no-window: failed: still running"), ("failed", "compose down app-db: failed: network in use"), ("failed", "delete target: failed: not ignored any more"), ("why", "Session is archived, quiet for 2h"), ("worktree", "a"), ("emulator", "qemu-system-aarch64 -avd Pixel_9 -no-window"), ("emulator", "/sdk/emulator/emulator @x"), ("process", "adb -s emulator-5554 shell"), ("process", ""), ("stack", "app-wt"), ("1.2 GB", "node_modules"), ("5.0 MB", "/elsewhere/wt/dist")]
+iOS simulators: [("failed", "shutdown iPad 3F2504E0-4F89-11D3-9A0C-0305E82C3301: failed: simctl does not answer"), ("why", "Nobody used it for 5h")]
+iOS simulators: [("why", "Nobody used it for 5h"), ("simulator", "iPhone 17 Pro 3F2504E0-4F89-11D3-9A0C-0305E82C3301")]
+u: [("failed", "teardown make down: could not start: no such file"), ("worktree", "u")]
+/u/Projects/plain: [("failed", "teardown make down: failed (Some(1)): control: node is not installed")]
+t: [("failed", "teardown make down: timed out"), ("worktree", "t")]
