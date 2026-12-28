@@ -184,11 +184,10 @@ A worktree without a session is left alone while a session source cannot be read
 
 ### 4.9 Branches of removed worktrees
 
-When a worktree goes to the trash, the record keeps the name of its branch and the commit it points to. The branch is deleted (`branch-stale`, decided 2026-12-28) once the trash has deleted the worktree, and never earlier than 7 days after it went there: a trash emptied sooner frees the disk, and the record waits. Commits that were never pushed do not keep it. All of this must hold, and what git does not answer keeps the branch:
+When a worktree goes to the trash, the record keeps the name of its branch and the commit it points to. The branch is deleted (`branch-stale`, decided 2026-12-28) once the trash has deleted the worktree, and never earlier than 7 days after it went there: a trash emptied sooner frees the disk, and the record waits. Commits that were never pushed do not keep it, whoever wrote them: the author counts only on the server. All of this must hold, and what git does not answer keeps the branch:
 
 - It still points to that commit, and no worktree has it checked out.
 - It is not the default branch of a remote, and its name is not one that people share (`main`, `master`, `trunk`, `dev`, `develop`, `development`, `staging`, `production`, `prod`, `gh-pages`, `release…`).
-- Every commit that no other branch, remote branch or tag has was written by the `user.email` of the repository. Its own copy on a remote does not count as another one.
 
 The log gets the commit, so `git branch <name> <commit>` works until git drops it. `reap_branches = false` keeps every branch.
 

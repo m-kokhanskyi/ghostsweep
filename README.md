@@ -140,11 +140,10 @@ These stay: worktrees you made elsewhere, the worktree of a session you have not
 
 Change the time with `worktree_threshold`, or keep all of them with `reap_worktrees = false`. To keep one, add its path to `[allow]`.
 
-After those 7 days its branch is deleted too, **even if you never pushed it**. A branch stays when:
+After those 7 days its branch is deleted too, **even if you never pushed it, and whoever wrote its commits**. A branch stays when:
 
 - it moved since, or is checked out somewhere else;
-- it is the default branch or a shared one, such as `main`, `dev` or `release/2.0`;
-- it has commits by somebody else that are on no other branch.
+- it is the default branch or a shared one, such as `main`, `dev` or `release/2.0`.
 
 `ghostsweep log` shows the commit it pointed to, and `git branch <name> <commit>` brings it back for as long as git still has that commit. `reap_branches = false` keeps all branches.
 

@@ -786,7 +786,7 @@ fn a_trash_emptied_early_gives_the_branch_its_seven_days() {
 }
 
 #[test]
-fn only_an_unused_branch_with_nothing_but_my_commits_goes() {
+fn a_branch_that_is_used_or_moved_or_shared_stays() {
     let kept = |what: &str, change: &dyn Fn(&Place)| {
         let p = place();
         p.i_am(ME);
@@ -808,15 +808,6 @@ fn only_an_unused_branch_with_nothing_but_my_commits_goes() {
     };
     kept("moved", &|_| {});
     kept("used", &|_| {});
-    kept("of somebody else", &|p| p.i_am("me@example.invalid"));
-    kept("one commit of somebody else", &|p| {
-        let author = "--author=o <o@example.invalid>";
-        git(
-            &p.wt,
-            &["commit", "-q", "--allow-empty", "-m", "theirs", author],
-        );
-        git(&p.wt, &["commit", "-q", "--allow-empty", "-m", "mine"]);
-    });
     for shared in ["dev", "release/2.0"] {
         kept(shared, &|p| {
             git(&p.wt, &["checkout", "-q", "-b", shared]);
@@ -829,13 +820,12 @@ fn only_an_unused_branch_with_nothing_but_my_commits_goes() {
 }
 
 #[test]
-fn a_merged_branch_goes_whoever_wrote_the_commits() {
+fn the_branch_here_goes_whoever_wrote_the_commits() {
     let p = place();
     p.i_am("me@example.invalid");
-    git(&p.main, &["merge", "-q", "agent-1"]);
     p.in_trash_for(8);
     assert_eq!(p.purge(LOCAL).branches.len(), 1);
-    assert!(git(&p.main, &["log", "--oneline"]).contains("only here"));
+    assert!(!p.has_branch("agent-1"));
 }
 
 #[test]
@@ -886,6 +876,14 @@ fn the_server_keeps_what_is_not_only_mine() {
             server,
             &[&dir, "symbolic-ref", "HEAD", "refs/heads/agent-1"],
         );
+    });
+    kept("theirs", &|p, _| p.i_am("me@example.invalid"));
+    kept("one commit is theirs", &|p, _| {
+        let commit = ["commit", "-q", "--allow-empty", "-m", "x"];
+        let author = "--author=o <o@example.invalid>";
+        git(&p.wt, &[&commit[..], &[author]].concat());
+        git(&p.wt, &commit);
+        git(&p.main, &["push", "-q", "origin", "agent-1"]);
     });
     kept("theirs, and merged", &|p, _| {
         git(&p.main, &["merge", "-q", "agent-1"]);

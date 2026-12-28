@@ -119,7 +119,7 @@ impl Repo<'_> {
         SHARED.contains(&name) || name.starts_with("release") || heads.is_none_or(is_default)
     }
 
-    /// Nobody moved or uses it, and only commits of the user go with it.
+    /// Nobody moved or uses it, and it is not one that people share.
     fn may_delete(&self, branch: &Branch) -> bool {
         let name = &branch.name;
         let full = format!("refs/heads/{name}");
@@ -128,16 +128,6 @@ impl Repo<'_> {
         self.ask(&["rev-parse", "-q", "--verify", &full]).as_ref() == Some(&branch.tip)
             && !worktrees.is_none_or(used)
             && !self.is_shared(name)
-            // The commits that no other branch or tag has.
-            && self.all_mine(&[
-                &branch.tip,
-                "--not",
-                &format!("--exclude={full}"),
-                "--glob=refs/heads",
-                &format!("--exclude=refs/remotes/*/{name}"),
-                "--glob=refs/remotes",
-                "--tags",
-            ])
     }
 
     /// Where the branch was pushed under its own name. Its upstream may be the

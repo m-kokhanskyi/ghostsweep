@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- The local branch of a removed worktree now also goes when it has commits of somebody else. On the server such a branch still stays.
+
 ## 0.3.0
 
 - The branch of a whole worktree that ghostsweep removed is now deleted too, 7 days after the worktree went to the trash, also with commits you never pushed. It stays when it moved meanwhile, is checked out elsewhere, is a shared one such as `main` or `dev`, or has commits of somebody else that no other branch has. `ghostsweep log` shows the commit it pointed to. `reap_branches = false` keeps all of them.

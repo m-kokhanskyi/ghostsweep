@@ -395,8 +395,32 @@ mod tests {
         }
     }
 
+    /// The environment says where the lock is, and the real one may be held by a
+    /// pass on this computer. So the test `name` runs again, in a process with a
+    /// state directory of its own: there this gives that directory.
+    fn with_own_lock(name: &str) -> Option<PathBuf> {
+        if let Some(dir) = std::env::var_os("GHOSTSWEEP_TEST_ISOLATED") {
+            return Some(dir.into());
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("ui::tests::{name}")])
+            .env("GHOSTSWEEP_TEST_ISOLATED", dir.path())
+            .env("XDG_STATE_HOME", dir.path())
+            .env("LOCALAPPDATA", dir.path())
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("1 passed"), "{text}");
+        None
+    }
+
     #[test]
     fn an_action_that_panics_is_shown_and_does_not_keep_the_screen_open() {
+        let name = "an_action_that_panics_is_shown_and_does_not_keep_the_screen_open";
+        if with_own_lock(name).is_none() {
+            return;
+        }
         let (mut worker, rx) = worker(Arc::new(|| panic!("broken config")));
         let mut app = App::default();
         worker.start(Job::Clean, &mut app);
@@ -423,25 +447,11 @@ mod tests {
 
     #[test]
     fn a_pass_waits_its_turn_and_does_not_run_in_dry_run_mode() {
-        let dir = tempfile::tempdir().unwrap();
-        // The environment says where the lock is. Not the real one: this test
-        // runs again, in a process with its own.
-        if std::env::var_os("GHOSTSWEEP_TEST_ISOLATED").is_none() {
-            let out = std::process::Command::new(std::env::current_exe().unwrap())
-                .args([
-                    "--exact",
-                    "ui::tests::a_pass_waits_its_turn_and_does_not_run_in_dry_run_mode",
-                ])
-                .env("GHOSTSWEEP_TEST_ISOLATED", "1")
-                .env("XDG_STATE_HOME", dir.path())
-                .env("LOCALAPPDATA", dir.path())
-                .output()
-                .unwrap();
-            let text = String::from_utf8_lossy(&out.stdout);
-            assert!(text.contains("1 passed"), "{text}");
+        let Some(dir) = with_own_lock("a_pass_waits_its_turn_and_does_not_run_in_dry_run_mode")
+        else {
             return;
-        }
-        let load = nothing_in(dir.path());
+        };
+        let load = nothing_in(&dir);
         assert_eq!(load().unwrap().config.mode, Mode::DryRun);
         let (mut worker, rx) = worker(load);
         let before = log::PassLock::wait(log::default_path().as_deref());
