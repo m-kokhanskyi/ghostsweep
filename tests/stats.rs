@@ -1,6 +1,6 @@
 use chrono::{Days, Local, NaiveDate, TimeZone};
 use ghostsweep::log::{Action, Entry, Log, history};
-use ghostsweep::stats::Stats;
+use ghostsweep::stats::{Stats, Worktree};
 
 fn today() -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, 12, 23).unwrap()
@@ -170,4 +170,14 @@ fn wide_and_long_project_names_keep_the_bars_in_line() {
         .collect();
     assert_eq!(ends.len(), 3, "{lines:#?}");
     assert!(ends.iter().all(|c| *c == ends[0]), "{lines:#?}");
+}
+
+#[test]
+fn a_worktree_made_in_another_one_has_its_own_name_and_the_repositorys_project() {
+    let w = Worktree::of("/p/app/.claude/worktrees/a/.claude/worktrees/agent-1/target").unwrap();
+    assert_eq!((w.project, w.name, w.inside), ("app", "agent-1", "target"));
+    assert_eq!(
+        w.root,
+        "/p/app/.claude/worktrees/a/.claude/worktrees/agent-1"
+    );
 }

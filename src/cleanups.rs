@@ -194,7 +194,10 @@ impl<'a> Owners<'a> {
         }
         let path = e.path();
         path.and_then(Worktree::of)
-            .and_then(|w| self.by_worktree.get(w.root).cloned())
+            .map(|w| match self.by_worktree.get(w.root) {
+                Some(owner) => owner.clone(),
+                None => w.root.to_string(),
+            })
             .unwrap_or_else(|| path.unwrap_or(&e.resource).to_string())
     }
 }

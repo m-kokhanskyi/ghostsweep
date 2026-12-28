@@ -123,6 +123,8 @@ pub struct Sessions {
     pub others_run: bool,
     /// Ids of sessions kept in other such directories of this user.
     pub elsewhere: HashSet<String>,
+    /// The names of their transcript directories, which tell where they worked.
+    pub elsewhere_dirs: HashSet<String>,
     /// Whether the desktop app's session records were found. Without them a
     /// host (`local_…`) id can never be proven gone.
     pub desktop_available: bool,

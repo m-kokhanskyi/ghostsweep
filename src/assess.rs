@@ -267,6 +267,11 @@ impl Judged {
         self.decision.verdict == Verdict::Reap
     }
 
+    /// No session works there, see [`worktree_is_free`].
+    pub fn is_unowned(&self) -> bool {
+        self.ownership.owner.is_empty()
+    }
+
     /// Kept only because its owner or the state of that could not be established.
     pub fn is_uncertain(&self) -> bool {
         self.decision.verdict == Verdict::Keep && self.decision.rule.is_uncertain()
@@ -328,6 +333,62 @@ pub fn worktree_is_dead(
     now: SystemTime,
 ) -> Option<Judged> {
     judge_worktree(top, sessions, policy, now).filter(Judged::is_reap)
+}
+
+/// [`worktree_is_dead`], or one that Claude Code made and where no session
+/// works, such as a subagent's. Its last activity is then unknown here: only its
+/// files tell, so this is not enough to stop what runs there.
+pub fn worktree_is_free(
+    top: &Path,
+    sessions: &Sessions,
+    policy: &Policy,
+    now: SystemTime,
+) -> Option<Judged> {
+    match judge_worktree(top, sessions, policy, now) {
+        Some(judged) => Some(judged).filter(Judged::is_reap),
+        None => judge_unowned(top, sessions, policy, now),
+    }
+}
+
+fn judge_unowned(
+    top: &Path,
+    sessions: &Sessions,
+    policy: &Policy,
+    now: SystemTime,
+) -> Option<Judged> {
+    let cx = Context::bare(sessions, policy, now);
+    let nobody_can_tell = sessions.sessions.is_empty() || unplaced(&cx).is_some();
+    // Transcripts lie in a directory named after the path, `/a/b.c` as `-a-b-c`,
+    // a dash for each UTF-16 unit. A long name is cut and ends in a hash.
+    let dash = |unit: u16| {
+        let c = char::from_u32(unit.into()).filter(char::is_ascii_alphanumeric);
+        c.unwrap_or('-')
+    };
+    let path = top.to_string_lossy();
+    let slug: String = path.encode_utf16().take(200).map(dash).collect();
+    let elsewhere = sessions.elsewhere_dirs.iter().any(|d| d.starts_with(&slug));
+    if !made_by_claude(top) || nobody_can_tell || elsewhere {
+        return None;
+    }
+    let reason = format!("in {}; no session works there", top.display());
+    Some(Judged {
+        ownership: Ownership {
+            owner_title: top.file_name().map(|n| n.to_string_lossy().into_owned()),
+            owner_cwd: Some(top.into()),
+            owner_state: "no session".into(),
+            ..Default::default()
+        },
+        decision: Decision::new(Verdict::Reap, Rule::SessionGone, reason),
+        last_activity: None,
+    })
+}
+
+/// `dir` lies where Claude Code makes the worktrees of its sessions and
+/// subagents. Any other worktree may be one that a person made.
+pub fn made_by_claude(dir: &Path) -> bool {
+    dir.ancestors()
+        .skip(1)
+        .any(|d| d.ends_with(".claude/worktrees"))
 }
 
 fn judged(owner: &Owner, decision: Decision, cx: &Context) -> Judged {

@@ -131,6 +131,30 @@ pub fn drop_inherited(cmd: &mut std::process::Command, prefix: &str, keep: &[&st
     }
 }
 
+/// Delete `dir` with all that is in it, also from directories that their maker
+/// left without write permission, as the module cache of Go.
+pub fn remove_tree(dir: &Path) -> std::io::Result<()> {
+    let result = std::fs::remove_dir_all(dir);
+    #[cfg(unix)]
+    if let Err(e) = &result
+        && e.kind() == std::io::ErrorKind::PermissionDenied
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut stack = vec![dir.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            if let Ok(about) = dir.symlink_metadata() {
+                let mode = about.permissions().mode() | 0o700;
+                let _ = std::fs::set_permissions(&dir, PermissionsExt::from_mode(mode));
+            }
+            let entries = std::fs::read_dir(&dir).into_iter().flatten().flatten();
+            let dirs = entries.filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
+            stack.extend(dirs.map(|e| e.path()));
+        }
+        return std::fs::remove_dir_all(dir);
+    }
+    result
+}
+
 /// Run `cmd` and collect its output, or kill it and give `None` after `timeout`.
 /// For external tools (adb, docker, git) that can hang on a wedged daemon or device.
 /// Output is drained while waiting, so a large output cannot block the command.

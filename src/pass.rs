@@ -6,13 +6,17 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::assess::{
     Finding, Judged, Kind, Policy, Proc, Verdict, assess, flag_unresponsive_emulators,
-    is_agent_binary, is_ghostsweep, worktree_is_dead,
+    is_agent_binary, is_ghostsweep, worktree_is_dead, worktree_is_free,
 };
 use crate::claude::{ClaudePaths, load_sessions};
 use crate::config::Config;
-use crate::disk::{ArtifactFinding, assess_artifacts, may_remove, remove_artifact};
+use crate::disk::{
+    ArtifactFinding, Places, assess_artifacts, assess_worktrees, last_change, may_remove,
+    may_remove_worktree, remove_artifact, remove_worktree,
+};
 use crate::docker::{
     ComposeFinding, ComposeProject, Origin, assess_compose, compose_down, list_projects,
+    may_hide_containers,
 };
 use crate::executor::{Control, Outcome, Target, Timing, reap_processes};
 use crate::git::Checkout;
@@ -91,6 +95,15 @@ fn in_use(procs: &[Proc], ancestors: Vec<PathBuf>, reaped: &HashSet<u32>) -> Vec
         .filter(|p| !reaped.contains(&p.pid) && !is_ghostsweep(p))
         .filter_map(|p| p.cwd.clone())
         .chain(ancestors)
+        .collect()
+}
+
+/// Where the containers of these stacks were started.
+fn work_dirs<'a>(projects: impl Iterator<Item = &'a ComposeProject>) -> Vec<PathBuf> {
+    projects
+        .flat_map(|p| &p.origins)
+        .filter_map(|o| o.working_dir.as_deref())
+        .map(crate::os::canonical)
         .collect()
 }
 
@@ -179,7 +192,10 @@ pub fn assess_all(setup: &Setup) -> anyhow::Result<Assessment> {
     } else {
         Vec::new()
     };
-    let projects = if scope.docker { list_projects() } else { None }.map(|mut ps| {
+    let listed = if scope.docker { list_projects() } else { None };
+    // Of all projects, before the scope narrows them.
+    let hidden = scope.docker && listed.is_none() && may_hide_containers();
+    let projects = listed.map(|mut ps| {
         if let Some(prefix) = &scope.compose_prefix {
             ps.retain(|p| p.name.starts_with(prefix.as_str()));
         }
@@ -193,18 +209,29 @@ pub fn assess_all(setup: &Setup) -> anyhow::Result<Assessment> {
         .map(|p| assess_compose(p, &sessions, policy, now, &|d| crate::git::checkout(d)))
         .unwrap_or_default();
     let artifacts = if config.reap_disk() && scope.disk {
-        assess_artifacts(
-            &sessions,
-            policy,
-            config.disk_thresholds()?,
-            &config.artifact_dirs(),
-            now,
-            &in_use,
-            &|d| match &scope.session {
+        let going: HashSet<&str> = compose
+            .iter()
+            .filter(|f| f.judged.is_reap())
+            .map(|f| f.project.name.as_str())
+            .collect();
+        let staying = projects.iter().flatten();
+        let stacks = work_dirs(staying.filter(|p| !going.contains(p.name.as_str())));
+        let places = Places {
+            in_use: &in_use,
+            stacks: (!hidden).then_some(&stacks),
+            checkout: &|d| match &scope.session {
                 Some(id) if !sessions.find(id).is_some_and(|s| may_share_checkout(s, d)) => None,
                 _ => crate::git::checkout(d),
             },
-        )
+            // One without a session is not of the session that a pass is for.
+            worktrees: &|repo| match scope.session {
+                Some(_) => Vec::new(),
+                None => crate::git::linked_worktrees(repo),
+            },
+            may_forget: &|top| crate::git::may_forget(top, &pid_alive),
+        };
+        let (thresholds, names) = (config.disk_thresholds()?, config.artifact_dirs());
+        assess_artifacts(&sessions, policy, thresholds, &names, now, &places)
     } else {
         Vec::new()
     };
@@ -233,6 +260,7 @@ pub struct Summary {
     pub simulators: usize,
     pub compose: usize,
     pub dirs: usize,
+    pub worktrees: usize,
     pub bytes: u64,
     /// The deleted build output is in the trash for this long.
     pub trashed: Option<Duration>,
@@ -250,6 +278,7 @@ impl Summary {
             + self.simulators
             + self.compose
             + self.dirs
+            + self.worktrees
             > 0
     }
 
@@ -267,6 +296,7 @@ impl Summary {
         add(self.processes, "processes");
         add(self.compose, "compose stacks");
         add(self.dirs, "build dirs");
+        add(self.worktrees, "worktrees");
         let mut line = if parts.is_empty() {
             "nothing to clean".to_string()
         } else {
@@ -277,7 +307,14 @@ impl Summary {
             line.push_str(&match self.trashed {
                 Some(keep) => {
                     let keep = crate::os::format_duration(keep);
-                    format!(", {bytes} moved to the trash for {keep}")
+                    let longer = match self.worktrees {
+                        0 => String::new(),
+                        _ => {
+                            let keep = crate::os::format_duration(crate::trash::WORKTREE_FOR);
+                            format!(" (worktrees at least {keep})")
+                        }
+                    };
+                    format!(", {bytes} moved to the trash for {keep}{longer}")
                 }
                 None => format!(", freed {bytes}"),
             });
@@ -519,15 +556,68 @@ impl<'a> Fresh<'a> {
     }
 
     fn dir_still_due(&mut self, f: &ArtifactFinding) -> Result<(), String> {
-        self.worktree_still_dead(&f.checkout)?;
-        // Stopping by hand overrides this one, as it does when the person chooses.
+        let setup = self.setup;
+        let seen = self.look()?;
+        seen.no_strangers_in(&f.checkout)?;
+        let now = SystemTime::now();
+        let judged = worktree_is_free(&f.checkout, &seen.sessions, &setup.policy, now)
+            .ok_or("a session in this worktree is in use again")?;
+        if f.is_worktree() {
+            return self.worktree_still_due(&f.checkout);
+        }
+        // Stopping by hand overrides these, as it does when the person chooses.
         let by_hand = f.judged.decision.rule == Rule::Manual;
+        if judged.is_unowned() && !by_hand {
+            let thresholds = setup.config.disk_thresholds().map_err(|e| e.to_string())?;
+            let changed = last_change(&f.checkout, &setup.config.artifact_dirs());
+            let quiet = changed.and_then(|t| now.duration_since(t).ok());
+            if quiet.is_none_or(|q| q <= thresholds.idle) {
+                return Err("its files changed again".into());
+            }
+        }
         let seen = self.look()?;
         // Its own processes are stopped by now, so whoever is there stays.
         let in_use = in_use(&seen.procs, seen.ancestors.clone(), &HashSet::new());
         match !by_hand && in_use.iter().any(|d| d.starts_with(&f.checkout)) {
             true => Err("a process works in this worktree".into()),
             false => Ok(()),
+        }
+    }
+
+    /// The whole decision once more, however it was chosen: files may have
+    /// changed, and what still runs there now stays.
+    fn worktree_still_due(&mut self, top: &Path) -> Result<(), String> {
+        let setup = self.setup;
+        let projects = if setup.scope.docker {
+            list_projects()
+        } else {
+            None
+        };
+        let hidden = setup.scope.docker && projects.is_none() && may_hide_containers();
+        let stacks = work_dirs(projects.iter().flatten());
+        let config = &setup.config;
+        let thresholds = config.disk_thresholds().map_err(|e| e.to_string())?;
+        let seen = self.look()?;
+        let places = Places {
+            in_use: &in_use(&seen.procs, seen.ancestors.clone(), &HashSet::new()),
+            stacks: (!hidden).then_some(&stacks),
+            checkout: &|d| crate::git::checkout(d),
+            worktrees: &|_| Vec::new(),
+            may_forget: &|top| crate::git::may_forget(top, &pid_alive),
+        };
+        let now = assess_worktrees(
+            [top.to_path_buf()],
+            &seen.sessions,
+            &setup.policy,
+            thresholds,
+            &config.artifact_dirs(),
+            SystemTime::now(),
+            &places,
+        );
+        match now.iter().find(|f| f.is_worktree()) {
+            Some(f) if f.judged.is_reap() => Ok(()),
+            Some(f) => Err(f.judged.decision.reason.clone()),
+            None => Err("it was used again".into()),
         }
     }
 
@@ -750,7 +840,8 @@ pub fn reap(
 
     // Checked when the config was loaded.
     let keep = fresh.setup.config.trash_for().unwrap_or(DEFAULT_TRASH_FOR);
-    let trash = log.trash().filter(|_| !keep.is_zero());
+    let place = log.trash();
+    let trash = place.as_ref().filter(|_| !keep.is_zero());
     summary.trashed = trash.is_some().then_some(keep);
     for f in a.artifacts.iter().filter(|f| f.judged.is_reap()) {
         if let Err(why) = fresh.dir_still_due(f) {
@@ -758,8 +849,12 @@ pub fn reap(
             continue;
         }
         let size = crate::text::format_bytes(f.bytes);
-        let done = match &trash {
-            Some(t) => may_remove(&f.checkout, &f.path)
+        let checked = || match f.is_worktree() {
+            true => may_remove_worktree(&f.checkout),
+            false => may_remove(&f.checkout, &f.path),
+        };
+        let done = match trash {
+            Some(t) => checked()
                 .and_then(|()| t.put(&f.checkout, &f.path, f.bytes, &f.judged.ownership.owner))
                 .map(|item| {
                     format!(
@@ -767,10 +862,23 @@ pub fn reap(
                         item.id
                     )
                 }),
+            // Through the trash too: what git knows must not outlive half of the files.
+            // The pass empties it at its end.
+            None if f.is_worktree() => match &place {
+                Some(t) => checked().and_then(|()| {
+                    t.put(&f.checkout, &f.path, f.bytes, &f.judged.ownership.owner)
+                        .map(drop)
+                }),
+                None => remove_worktree(&f.checkout),
+            }
+            .map(|()| format!("deleted {size}")),
             None => remove_artifact(&f.checkout, &f.path).map(|()| format!("deleted {size}")),
         };
         if done.is_ok() {
-            summary.dirs += 1;
+            match f.is_worktree() {
+                true => summary.worktrees += 1,
+                false => summary.dirs += 1,
+            }
             summary.bytes += f.bytes;
         }
         let deleted = done.is_ok();

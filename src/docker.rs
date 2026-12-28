@@ -6,7 +6,9 @@ use std::time::{Duration, SystemTime};
 use crate::os::{canonical, drop_inherited, output_with_timeout};
 use crate::rule::Rule;
 
-use crate::assess::{Decision, Judged, Ownership, Policy, Verdict, judge_ids, judge_worktree};
+use crate::assess::{
+    Decision, Judged, Ownership, Policy, Verdict, judge_ids, judge_worktree, made_by_claude,
+};
 use crate::git::Checkout;
 use crate::session::Sessions;
 
@@ -268,11 +270,7 @@ fn judge_dir(
         // Git cannot say any more whether it was a linked worktree. Only the
         // dirs that Claude makes for its sessions are known to be one; the
         // stack of a deleted main checkout is not a session's.
-        let of_claude = dir
-            .ancestors()
-            .skip(1)
-            .any(|d| d.ends_with(".claude/worktrees"));
-        if let Some(j) = judged.filter(|j| of_claude || !j.is_reap()) {
+        if let Some(j) = judged.filter(|j| made_by_claude(dir) || !j.is_reap()) {
             return Some(j);
         }
         let gone = format!("compose working dir {} no longer exists", dir.display());
@@ -314,6 +312,23 @@ pub fn compose_down(project: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+/// Whether containers may run although [`list_projects`] gave none: docker is
+/// there, and it is not its daemon that is off.
+pub fn may_hide_containers() -> bool {
+    let ask = |args: &[&str]| {
+        let mut cmd = std::process::Command::new("docker");
+        output_with_timeout(cmd.args(args), QUERY_TIMEOUT)
+    };
+    match ask(&["ps", "-q"]) {
+        None => ask(&["--version"]).is_some(),
+        Some(out) if out.status.success() => true,
+        Some(out) => {
+            let why = String::from_utf8_lossy(&out.stderr).to_lowercase();
+            why.contains("permission denied") || !why.contains("connect")
+        }
     }
 }
 

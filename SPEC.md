@@ -25,7 +25,7 @@ Existing tools (claude-bulkhead, cc-reaper, SpawnSweep, claude-proc-cleanup …)
 - Stopping or archiving agent sessions themselves. Only resources are touched.
 - Killing anything inside a live session. A pass only reports hung processes there. A person can stop single resources by hand (§6.1).
 - Agents other than Claude Code. The policy works on `Session` values, so another source can be added (§4.1).
-- Removing whole worktrees or branches.
+- Removing branches, or worktrees that a person made. Those that Claude Code made go as a whole after a long time (§4.8).
 
 ## 3. Key facts the design relies on
 
@@ -107,7 +107,8 @@ Rules:
 | Resource | Reaped when |
 |---|---|
 | process / emulator / compose project | its owner is dead (all owners of a compose project), and neither §4.6 nor the allowlist protects it |
-| build artifacts | every session of the worktree is dead **and** inactive > `disk_threshold` (default **3 days**), or > `archived_disk_threshold` (default **1 hour**) when all of them were archived or deleted; no process that stays has its cwd in the worktree (`worktree-in-use`), the path is gitignored, holds no file tracked by its checkout or by one around it, and no nested git checkout, holds or lies under no `allow.paths` entry, and belongs to the linked worktree itself, never to a repository nested in it or to the main checkout |
+| build artifacts | every session of the worktree is dead **and** inactive > `disk_threshold` (default **3 days**), or > `archived_disk_threshold` (default **1 hour**) when all of them were archived or deleted; no process that stays has its cwd in the worktree (`worktree-in-use`), the path is gitignored, holds no file tracked by its checkout or by one around it, and no nested git checkout, holds or lies under no `allow.paths` entry, and belongs to the linked worktree itself, never to a repository nested in it or to the main checkout. In a worktree below `.claude/worktrees` where no session works: inactive > `disk_threshold` by its files (§4.8) |
+| whole worktree | §4.8 |
 | iOS simulator | booted > `simulator_threshold` (default **24 h**) **and** no Claude session is `Running`, `NeedsInput` or `Unknown` at that moment, and every session source could be read |
 | hung process in a working or waiting session (`hang_patterns`, by default `am instrument`, for more than `hang_after`, 10 min) | never; it is only reported |
 | kept emulator older than `hang_after` that does not answer `getprop sys.boot_completed` | not for that; it is only reported |
@@ -158,8 +159,28 @@ A pass moves build output to a trash instead of deleting it, and later passes de
 - A person may empty the trash or take something out without ghostsweep. What is back in its place then counts as restored.
 - Only a directory that the program itself named, in one of these places, is ever deleted from the trash, whatever a record says.
 - Passes that only report leave the trash alone, so after `disable` or `uninstall` it stays until `trash --empty`.
+- A whole worktree (§4.8) stays 7 days, or `trash_for` if that is longer, because it can hold work that is nowhere else. It does not count towards `trash_limit` and does not go for it. `trash_for = "0h"` deletes it at the end of the pass.
 - The statistics count build output when it is moved. A restore is not taken off.
 - Processes, emulators, VMs, simulators and stacks cannot be restored.
+
+### 4.8 Whole worktrees
+
+Claude Code makes a worktree for a session or a subagent below `.claude/worktrees` and often leaves it there. On 2026-12-28 the developer's Mac had 45 such worktrees (76 GB) that no session record names, so nothing cleaned them: they were a subagent's, or of a session that worked in another folder.
+
+They are found with `git worktree list` in every repository that a known session worked in. One that no session works in (**without a session**) is judged by its files: its last activity is the newest change of a file in it, or of its `HEAD` or reflog. The index does not count, because `git status` writes it. When a directory cannot be read, the time counts as now.
+
+A whole worktree is reaped (`worktree-stale`) when all of this holds:
+
+- It lies below `.claude/worktrees`. One made elsewhere may be a person's.
+- No session works there, or all that did were archived or deleted. An open session that was only left idle keeps its worktree, however old: a person may resume it. This includes a session from a terminal, which only its transcript names.
+- It had no activity for longer than `worktree_threshold` (default **30 days**), by its sessions and by its files. `reap_worktrees = false` keeps all of them.
+- No process that stays and no compose stack that stays works in it (`worktree-in-use`). When docker is there but does not say what runs, a stack may; when its daemon is off, none does.
+- No `allow.paths` entry lies in or around it.
+- Nothing git knows would be lost (`worktree-kept`): it holds no other checkout, git keeps no submodule repositories with it, and its `HEAD` is on a branch, or its commit is on a branch, remote branch or tag. A lock keeps it, except Claude Code's own (`claude … (pid N)`) when that process is gone.
+
+Uncommitted changes and commits that were never pushed do not keep it (decided 2026-12-28). The branch stays with its commits. The folder goes to the trash with everything in it, ignored files such as `.env` included, and git keeps its record of the worktree, locked, until the trash gives it up. So `restore` brings back a worktree that works, and until then git counts its branch as checked out there. Only then git forgets the worktree. `restore` refuses when git has forgotten it, when the repository was moved, or when a worktree around it is in the trash too, and says where the files are. A record stays while the disk of its files is away.
+
+A worktree without a session is left alone while a session source cannot be read, a session that is not dead has no known directory (§4.1), or another `~/.claude*` has transcripts from there. Its teardown is never run and no stack is stopped for it: that needs a dead session. Everything is judged again right before the move, the files included.
 
 ## 5. Configuration and trust
 
@@ -177,6 +198,8 @@ simulator_threshold = "24h"
 hang_after = "10m"          # when a hung command or emulator is reported
 hang_patterns = ["am instrument"]  # argv substrings of commands known to hang
 reap_disk = true
+worktree_threshold = "30d"  # when a whole worktree that Claude Code made goes (§4.8)
+reap_worktrees = true       # needs reap_disk
 trash_for = "24h"           # how long deleted build output can be restored; "0h" deletes at once
 trash_limit = "20GB"        # past this the oldest is deleted earlier
 artifact_dirs = ["build", "node_modules", "vendor (composer.json, go.mod)"]  # replaces the built-in list (§4.2)
@@ -290,7 +313,7 @@ With each comes the version, the system and the processor type. Never sent: an I
 
 ## 9. First run
 
-Installing starts the cleaning (decided 2026-12-27; before that a new install only reported). `install.sh` and `install.ps1` run `ghostsweep install`, which writes `mode = "auto"` when the config names no mode, and adds the timer. A mode that is there stays, so an update never undoes `disable`. `GHOSTSWEEP_NO_TIMER=1` leaves out that step. On a terminal `install` first asks for the limits that the config does not name (`idle_threshold`, `archived_disk_threshold`, `disk_threshold`, `simulator_threshold` on macOS, `trash_for`, `trash_limit`), proposes the defaults, and writes the answers down, so an update does not ask again. Without a terminal it asks nothing.
+Installing starts the cleaning (decided 2026-12-27; before that a new install only reported). `install.sh` and `install.ps1` run `ghostsweep install`, which writes `mode = "auto"` when the config names no mode, and adds the timer. A mode that is there stays, so an update never undoes `disable`. `GHOSTSWEEP_NO_TIMER=1` leaves out that step. On a terminal `install` first asks for the limits that the config does not name (`idle_threshold`, `archived_disk_threshold`, `disk_threshold`, `worktree_threshold`, `simulator_threshold` on macOS, `trash_for`, `trash_limit`), proposes the defaults, and writes the answers down, so an update does not ask again. Without a terminal it asks nothing.
 
 Without a mode in the config a pass still only reports: a config that got lost, and its `[allow]` with it, must not lead to deletions. Shared stacks, tunnels and a daily emulator belong in `[allow]` before the installation (§5).
 

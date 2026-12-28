@@ -43,6 +43,9 @@ pub struct Config {
     pub archived_disk_threshold: Option<String>,
     pub simulator_threshold: Option<String>,
     pub reap_disk: Option<bool>,
+    /// Inactivity after which a whole worktree goes.
+    pub worktree_threshold: Option<String>,
+    pub reap_worktrees: Option<bool>,
     /// How long deleted build output can be brought back.
     pub trash_for: Option<String>,
     /// How much space it may take meanwhile.
@@ -169,6 +172,7 @@ impl Config {
             ("disk_threshold", &config.disk_threshold),
             ("archived_disk_threshold", &config.archived_disk_threshold),
             ("simulator_threshold", &config.simulator_threshold),
+            ("worktree_threshold", &config.worktree_threshold),
             ("trash_for", &config.trash_for),
         ] {
             if let Some(v) = value {
@@ -188,9 +192,14 @@ impl Config {
 
     pub fn disk_thresholds(&self) -> anyhow::Result<DiskThresholds> {
         let archived = self.archived_disk_threshold.as_deref();
+        let worktree = self.worktree_threshold.as_deref();
         Ok(DiskThresholds {
             idle: parse_duration(self.disk_threshold.as_deref().unwrap_or("3d"))?,
             archived: parse_duration(archived.unwrap_or("1h"))?,
+            worktree: match self.reap_worktrees.unwrap_or(true) {
+                true => Some(parse_duration(worktree.unwrap_or("30d"))?),
+                false => None,
+            },
         })
     }
 

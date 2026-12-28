@@ -1,6 +1,6 @@
 {
   "name": "ghostsweep",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Hands each ending session to ghostsweep, which stops what the session left running once it is really dead. Needs the ghostsweep binary (on PATH, in ~/.local/bin or in ~/.cargo/bin).",
   "license": "MIT OR Apache-2.0",
   "keywords": [

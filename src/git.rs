@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use crate::os::{canonical, drop_inherited, output_with_input, output_with_timeout};
 use std::process::Command;
@@ -157,4 +157,144 @@ fn check_ignore(top: &Path, input: Vec<u8>) -> Option<Vec<u8>> {
     let out = output_with_input(&mut cmd, input, GIT_TIMEOUT)?;
     // Exit 1 means "nothing ignored"; anything else but 0 is an error: trust nothing.
     (out.status.code() == Some(0)).then_some(out.stdout)
+}
+
+/// The linked worktrees of the repository at `repo`, those that are gone left out.
+pub fn linked_worktrees(repo: &Path) -> Vec<PathBuf> {
+    let mut cmd = git(repo);
+    cmd.args(["worktree", "list", "--porcelain"]);
+    let out = output_with_timeout(&mut cmd, GIT_TIMEOUT).filter(|o| o.status.success());
+    let text = out.and_then(|o| String::from_utf8(o.stdout).ok());
+    text.unwrap_or_default()
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .skip(1) // the main checkout
+        .map(PathBuf::from)
+        .filter(|w| w.is_dir())
+        .map(|w| canonical(&w))
+        .collect()
+}
+
+/// The directory in the repository that git keeps for the linked worktree at `top`.
+pub fn worktree_dir(top: &Path) -> Option<PathBuf> {
+    let link = std::fs::read_to_string(top.join(".git")).ok()?;
+    let dir = top.join(link.strip_prefix("gitdir:")?.trim());
+    (dir.parent()?.file_name()? == "worktrees").then(|| canonical(&dir))
+}
+
+/// Err when removing the linked worktree at `top` would lose commits, or when
+/// it is locked by anyone but a Claude Code process that is gone.
+pub fn may_forget(top: &Path, alive: &dyn Fn(u32) -> bool) -> Result<(), String> {
+    let dir = worktree_dir(top).ok_or("git does not know this worktree")?;
+    match std::fs::read_to_string(dir.join("locked")) {
+        Ok(reason) if !is_left_behind(&reason, alive) => {
+            return Err(format!("it is locked: {}", reason.trim()));
+        }
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!("cannot tell whether it is locked: {e}"));
+        }
+        _ => {}
+    }
+    let asks = |args: &[&str]| {
+        let mut cmd = git(top);
+        cmd.args(args);
+        output_with_timeout(&mut cmd, GIT_TIMEOUT)
+    };
+    let modules = std::fs::read_dir(dir.join("modules"));
+    if modules.is_ok_and(|mut m| m.next().is_some()) {
+        return Err("git keeps repositories of submodules with it".into());
+    }
+    let head = asks(&["symbolic-ref", "-q", "HEAD"]).ok_or("git does not answer")?;
+    if head.status.success() {
+        return Ok(()); // the branch stays, and its commits with it
+    }
+    let named = asks(&[
+        "for-each-ref",
+        "--count=1",
+        "--contains=HEAD",
+        "refs/heads",
+        "refs/remotes",
+        "refs/tags",
+    ]);
+    match named {
+        Some(out) if out.status.success() && !out.stdout.is_empty() => Ok(()),
+        _ => Err("its commits are on no branch".into()),
+    }
+}
+
+/// The reason of our own lock.
+const OUR_LOCK: &str = "in the trash of ghostsweep";
+
+/// Claude Code locks a worktree as `claude session <name> (pid <n>)`, and the
+/// lock stays when that process is killed.
+fn is_left_behind(reason: &str, alive: &dyn Fn(u32) -> bool) -> bool {
+    if reason.trim() == OUR_LOCK {
+        return true; // of a pass that was killed: the worktree is here
+    }
+    let pid = reason
+        .rsplit_once("(pid ")
+        .map(|(_, rest)| rest.chars().take_while(char::is_ascii_digit).collect());
+    let pid = pid.and_then(|digits: String| digits.parse().ok());
+    reason.starts_with("claude ") && pid.is_some_and(|pid| !alive(pid))
+}
+
+fn run_on_worktree(dir: &Path, args: &[&str], path: &Path) -> Result<(), String> {
+    let repo = dir.ancestors().nth(2).ok_or("not a worktree")?;
+    let mut cmd = git(repo);
+    cmd.arg("--git-dir").arg(repo).arg("worktree");
+    cmd.args(args).arg(path);
+    match output_with_timeout(&mut cmd, GIT_TIMEOUT) {
+        Some(out) if out.status.success() => Ok(()),
+        Some(out) => Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
+        None => Err("git does not answer".into()),
+    }
+}
+
+/// Keep `git worktree prune` from forgetting the worktree at `path` while it is
+/// away. Undone by [`unlock_worktree`].
+pub fn lock_worktree(path: &Path) -> Result<(), String> {
+    let dir = worktree_dir(path).ok_or("git does not know this worktree")?;
+    let _ = run_on_worktree(&dir, &["unlock"], path);
+    run_on_worktree(&dir, &["lock", "--reason", OUR_LOCK], path)
+}
+
+pub fn unlock_worktree(path: &Path) {
+    let ours = |dir: &PathBuf| {
+        std::fs::read_to_string(dir.join("locked")).is_ok_and(|r| r.trim() == OUR_LOCK)
+    };
+    if let Some(dir) = worktree_dir(path).filter(ours) {
+        let _ = run_on_worktree(&dir, &["unlock"], path);
+    }
+}
+
+/// `dir` is what git keeps for a worktree at `path`, wherever that is now.
+pub fn is_kept_for(dir: &Path, path: &Path) -> bool {
+    let Ok(link) = std::fs::read_to_string(dir.join("gitdir")) else {
+        return false;
+    };
+    let named = dir.join(link.trim());
+    named.parent().map(canonical) == Some(canonical(path))
+        && dir.parent().is_some_and(|d| d.ends_with("worktrees"))
+}
+
+/// Make git forget the worktree that was at `path`; its branch stays. Nothing
+/// happens when somebody made a new one there or git has forgotten it already.
+pub fn forget_worktree(dir: &Path, path: &Path) -> Result<(), String> {
+    if !is_kept_for(dir, path) || worktree_dir(path).is_some_and(|d| d == canonical(dir)) {
+        return Ok(());
+    }
+    match path.symlink_metadata() {
+        Err(_) => run_on_worktree(dir, &["remove", "--force", "--force"], path),
+        // Something else is there now, and git would not touch its own record.
+        Ok(_) => std::fs::remove_dir_all(dir).map_err(|e| e.to_string()),
+    }
+}
+
+/// When a commit, checkout or reset last moved the worktree at `top`.
+pub fn last_moved(top: &Path) -> Option<SystemTime> {
+    let dir = worktree_dir(top)?;
+    ["HEAD", "logs/HEAD"]
+        .iter()
+        .filter_map(|f| std::fs::metadata(dir.join(f)).ok()?.modified().ok())
+        .max()
 }

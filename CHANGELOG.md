@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Build output is also cleaned in worktrees below `.claude/worktrees` that no session names, such as those of subagents, after 3 days without a change.
+- Whole worktrees that Claude Code made go to the trash after 30 days without use, also with uncommitted changes or unpushed commits. The branch stays, and `restore` brings the folder back for 7 days. `worktree_threshold` changes the time, `reap_worktrees = false` keeps them.
+
 ## 0.1.1
 
 - On Linux the timer of a copy installed with Homebrew keeps working after `brew upgrade`.

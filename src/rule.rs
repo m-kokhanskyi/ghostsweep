@@ -32,6 +32,10 @@ pub enum Rule {
     WorktreeInUse,
     ArtifactsStale,
     ArtifactsRecent,
+    /// A whole worktree that Claude Code made and nobody uses any more.
+    WorktreeStale,
+    /// Removing it could lose something, or somebody locked it.
+    WorktreeKept,
     /// A person brought it back from the trash.
     Restored,
     /// A simulator.
@@ -71,6 +75,8 @@ impl Rule {
             Rule::WorktreeInUse => "worktree-in-use",
             Rule::ArtifactsStale => "artifacts-stale",
             Rule::ArtifactsRecent => "artifacts-recent",
+            Rule::WorktreeStale => "worktree-stale",
+            Rule::WorktreeKept => "worktree-kept",
             Rule::Restored => "restored",
             Rule::BootTimeUnknown => "boot-time-unknown",
             Rule::SimulatorRecent => "simulator-recent",
@@ -96,7 +102,7 @@ impl Rule {
     pub fn is_hands_off(self) -> bool {
         matches!(
             self,
-            Rule::ProtectedApp | Rule::SharedDaemon | Rule::Allowlist
+            Rule::ProtectedApp | Rule::SharedDaemon | Rule::Allowlist | Rule::WorktreeKept
         )
     }
 }

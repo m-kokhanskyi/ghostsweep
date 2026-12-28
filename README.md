@@ -6,7 +6,7 @@
 
 **Cleans up what dead AI coding sessions leave running.**
 
-Dev servers, Android emulators, iOS simulators, virtual machines, headless browsers, docker compose stacks, and gigabytes of build output in git worktrees.
+Dev servers, Android emulators, iOS simulators, virtual machines, headless browsers, docker compose stacks, gigabytes of build output in git worktrees, and the worktrees themselves.
 
 [![CI](https://github.com/m-kokhanskyi/ghostsweep/actions/workflows/ci.yml/badge.svg)](https://github.com/m-kokhanskyi/ghostsweep/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](LICENSE-MIT)
@@ -27,7 +27,7 @@ You cannot just kill every `node`: some of them belong to a session that is work
 - **It keeps what is unclear.** If a session's state cannot be read, nothing of it is touched. A session that is working or waiting for you is never touched by a pass.
 - **It works by itself.** Once installed it runs every 15 minutes.
 - **It updates itself.** Once a day it installs a new release, if there is one.
-- **You can undo it.** Deleted build output goes to the trash of your system for 24 hours.
+- **You can undo it.** Deleted build output goes to the trash of your system for 24 hours, a whole worktree for 7 days.
 - **It explains itself.** Every decision names a rule, and `ghostsweep log` shows what was done and why.
 
 ## Install
@@ -49,7 +49,8 @@ Repository: https://github.com/m-kokhanskyi/ghostsweep
    Show me these limits with their defaults, ask which to change, and write all
    of them there too: idle_threshold = "24h" (an open session without activity
    counts as dead), archived_disk_threshold = "1h" and disk_threshold = "3d"
-   (build output of archived and of idle sessions), simulator_threshold = "24h"
+   (build output of archived and of idle sessions), worktree_threshold = "30d"
+   (whole worktrees that Claude Code made and nobody uses), simulator_threshold = "24h"
    (macOS only), trash_for = "24h" and trash_limit = "20GB" (how long and how
    much deleted build output can be brought back).
 3. Install it with the command for my system. This also turns cleaning on and
@@ -101,7 +102,8 @@ ghostsweep install
 | process, emulator, virtual machine (exact owner by env marker) | its session is dead. Installed applications stay, except headless browsers |
 | orphan process without a marker (parent gone, older than 10 min) | it runs in a dead session's directory (cwd or a path in argv), and every session there is dead |
 | docker compose stack | labelled `claude.session` with a dead session, or working dir inside a linked git worktree whose sessions are all dead; when its containers come from several places, all of those have to be; stopped with `docker compose down`, never `-v` |
-| [build output](#build-output) | inside a linked git worktree whose sessions are all archived or deleted and inactive longer than 1 hour (3 days when one was only left idle), with no other process working there, and gitignored, and holding no tracked file and no nested git checkout |
+| [build output](#build-output) | inside a linked git worktree whose sessions are all archived or deleted and inactive longer than 1 hour (3 days when one was only left idle, or when no session is known there), with no other process working there, and gitignored, and holding no tracked file and no nested git checkout |
+| [whole worktree](#whole-worktrees) | made by Claude Code, and not used by anyone for 30 days |
 | iOS simulator | booted longer than 24 h while no session is working or waiting, and the state of every session is known |
 | hung `am instrument` of a session that is working or waiting, emulator that is kept and stops answering | not for that; only reported |
 
@@ -130,9 +132,17 @@ A VM that a session started as its own process is stopped with that session: QEM
 
 Only what git ignores is deleted, and never a directory with a tracked file or a git checkout in it. For another list, set `artifact_dirs` in the config: `"name"` counts everywhere, `"name (file, *.extension)"` only beside one of these files.
 
+### Whole worktrees
+
+Claude Code makes git worktrees in `.claude/worktrees` for sessions and subagents, and many stay for ever. One goes to the trash when nothing in it changed for 30 days, nothing runs there, and its sessions were archived or deleted or it never had one. **This also holds for a worktree with uncommitted changes or commits you never pushed.** The branch and its commits stay in the repository, and `ghostsweep restore` brings the folder back with everything in it for 7 days.
+
+These stay: worktrees you made elsewhere, the worktree of a session you have not archived, a locked one, one with commits on no branch, and one that holds another git repository.
+
+Change the time with `worktree_threshold`, or keep all of them with `reap_worktrees = false`. To keep one, add its path to `[allow]`.
+
 ## Undo
 
-Build output is not deleted at once. It moves to the trash of your system, and ghostsweep takes it out of there for good after 24 hours. When it holds more than 20 GB, the oldest goes earlier, but never the one that came last.
+Build output is not deleted at once. It moves to the trash of your system, and ghostsweep takes it out of there for good after 24 hours. When it holds more than 20 GB, the oldest goes earlier, but never the one that came last. A whole worktree stays there for 7 days and does not count towards the 20 GB; until then git treats its branch as checked out.
 
 ```bash
 ghostsweep trash                       # what can be brought back, and for how long
@@ -189,6 +199,8 @@ disk_threshold = "3d"           # build output of sessions left idle
 archived_disk_threshold = "1h"  # ... and of archived or deleted ones
 simulator_threshold = "24h"
 reap_disk = true
+worktree_threshold = "30d"      # worktrees of Claude Code that nobody uses
+reap_worktrees = true           # false keeps them
 trash_for = "24h"               # how long deleted build output can be restored
 trash_limit = "20GB"            # past this the oldest is deleted earlier
 notify = true                   # a click opens `ghostsweep cleaned` (macOS)

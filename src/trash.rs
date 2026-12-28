@@ -12,11 +12,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::os::{format_duration, home_dir, output_with_timeout};
+use crate::os::{format_duration, home_dir, output_with_timeout, remove_tree};
 use crate::text::format_bytes;
 
 /// The trash of worktrees on another disk than the other two.
 pub const BESIDE: &str = ".ghostsweep-trash";
+
+/// A worktree can hold work that is nowhere else, so it stays here longer than
+/// build output, and does not make room for that.
+pub const WORKTREE_FOR: Duration = Duration::from_secs(7 * 86_400);
 
 /// How long a pass leaves alone what a person brought back.
 pub const RESTORED_FOR: Duration = Duration::from_secs(3 * 86_400);
@@ -36,6 +40,12 @@ pub struct Item {
     /// The session it belonged to.
     #[serde(default)]
     pub owner: String,
+    /// Of a whole worktree: what git keeps about it in the repository.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git_dir: Option<PathBuf>,
+    /// Its deletion for good has begun: what is left is not whole.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleting: bool,
     /// When a person brought it back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restored: Option<u64>,
@@ -95,9 +105,44 @@ impl Item {
         !self.stored.exists() && self.path.exists()
     }
 
+    /// Its place cannot be seen now, as on a disk that is not connected.
+    fn is_away(&self) -> bool {
+        let home = self.stored.parent();
+        let there = match home {
+            Some(h) if h.ends_with(BESIDE) => h.exists() || h.parent().is_some_and(Path::exists),
+            _ => home.is_some_and(Path::exists),
+        };
+        !there && !self.path.exists()
+    }
+
+    /// A whole worktree, not build output.
+    pub fn is_worktree(&self) -> bool {
+        self.git_dir.is_some()
+    }
+
+    /// How long it stays when build output stays for `keep`.
+    fn stays(&self, keep: Duration) -> Duration {
+        match self.is_worktree() && !keep.is_zero() {
+            true => keep.max(WORKTREE_FOR),
+            false => keep,
+        }
+    }
+
+    /// The worktree is back in its place: git may handle it again, and its
+    /// time starts anew.
+    fn settle(&self) {
+        if self.is_worktree() {
+            crate::git::unlock_worktree(&self.path);
+            let link = std::fs::File::options()
+                .append(true)
+                .open(self.path.join(".git"));
+            let _ = link.and_then(|f| f.set_modified(SystemTime::now()));
+        }
+    }
+
     /// Until it is deleted for good.
     pub fn time_left(&self, keep: Duration) -> Duration {
-        keep.saturating_sub(self.age())
+        self.stays(keep).saturating_sub(self.age())
     }
 
     fn age(&self) -> Duration {
@@ -196,7 +241,7 @@ impl Trash {
     /// What can be brought back, the oldest first.
     pub fn items(&self) -> Vec<Item> {
         let mut items = self.records();
-        items.retain(|i| i.restored.is_none() && i.stored.is_dir());
+        items.retain(|i| i.restored.is_none() && !i.deleting && i.stored.is_dir());
         items
     }
 
@@ -227,8 +272,16 @@ impl Trash {
             bytes,
             moved: now(),
             owner: owner.into(),
+            git_dir: (path == worktree)
+                .then(|| crate::git::worktree_dir(worktree))
+                .flatten(),
+            deleting: false,
             restored: None,
         };
+        if path == worktree {
+            // `git worktree prune` would forget it meanwhile.
+            crate::git::lock_worktree(path)?;
+        }
         while self.record(item.id).exists() {
             item.id += 1; // one that could not be read
         }
@@ -244,7 +297,10 @@ impl Trash {
         for stored in places.into_iter().flatten() {
             item.stored = stored;
             // Before the move: what is not on record would stay for ever.
-            self.save(&item)?;
+            if let Err(e) = self.save(&item) {
+                problem = e;
+                break;
+            }
             match move_in(&item) {
                 Ok(()) => return Ok(item),
                 Err(e) => {
@@ -254,6 +310,9 @@ impl Trash {
                     }
                 }
             }
+        }
+        if path == worktree {
+            crate::git::unlock_worktree(path);
         }
         Err(problem)
     }
@@ -267,10 +326,26 @@ impl Trash {
                 item.path.display()
             ));
         }
-        if !item.worktree.is_dir() {
+        // It would come back into directories that keep the outer one away.
+        let around = |i: &&Item| i.path != item.path && item.path.starts_with(&i.path);
+        if let Some(outer) = self.items().iter().find(around) {
+            return Err(format!(
+                "it was in {}, which is in the trash too: restore {} first",
+                outer.path.display(),
+                outer.id
+            ));
+        }
+        if !item.is_worktree() && !item.worktree.is_dir() {
             return Err(format!(
                 "its worktree {} is gone; the directory is {stored}",
                 item.worktree.display()
+            ));
+        }
+        if let Some(dir) = &item.git_dir
+            && !crate::git::is_kept_for(dir, &item.path)
+        {
+            return Err(format!(
+                "git has forgotten this worktree, or its repository was moved; the files are in {stored}"
             ));
         }
         if let Some(parent) = item.path.parent() {
@@ -289,6 +364,7 @@ impl Trash {
         if let Some(info) = item.info() {
             let _ = std::fs::remove_file(info);
         }
+        item.settle();
         Ok(())
     }
 
@@ -297,35 +373,58 @@ impl Trash {
     pub fn purge(&self, keep: Duration, limit: u64) -> Purged {
         let mut done = Purged::default();
         let items = self.items();
-        let mut held: u64 = items.iter().map(|i| i.bytes).sum();
+        let output = || items.iter().filter(|i| !i.is_worktree());
+        let mut held: u64 = output().map(|i| i.bytes).sum();
         // One that alone is over the limit would be gone right after it was put there.
-        let newest = items.last().map(|i| i.id).filter(|_| limit > 0);
+        let newest = output().next_back().map(|i| i.id).filter(|_| limit > 0);
         for item in self.records() {
             let since = |t: u64| Duration::from_secs(now().saturating_sub(t));
             let over = match item.restored {
                 Some(t) => since(t) >= RESTORED_FOR,
+                None if item.is_away() => false,
+                None if item.deleting => true,
                 None if item.was_taken_out() => since(item.moved) >= RESTORED_FOR,
                 None => {
-                    since(item.moved) >= keep
-                        || (held > limit && newest != Some(item.id))
+                    let makes_room = !item.is_worktree() && newest != Some(item.id);
+                    since(item.moved) >= item.stays(keep)
+                        || (held > limit && makes_room)
+                        || (limit == 0 && !item.is_worktree())
                         || !item.stored.exists()
                 }
             };
             if !over {
                 continue;
             }
+            let taken_out = item.restored.is_none() && item.was_taken_out();
             if item.restored.is_none() && item.stored.is_dir() {
-                if let Err(e) = std::fs::remove_dir_all(&item.stored) {
+                let begun = Item {
+                    deleting: true,
+                    ..item.clone()
+                };
+                let deleted = self
+                    .save(&begun)
+                    .and_then(|()| remove_tree(&item.stored).map_err(|e| e.to_string()));
+                if let Err(e) = deleted {
                     done.problems
                         .push(format!("{}: {e}", item.stored.display()));
                     continue;
                 }
-                held = held.saturating_sub(item.bytes);
+                if !item.is_worktree() {
+                    held = held.saturating_sub(item.bytes);
+                }
                 done.items += 1;
                 done.bytes += item.bytes;
             }
             if let Some(info) = item.info() {
                 let _ = std::fs::remove_file(info);
+            }
+            if taken_out {
+                item.settle();
+            }
+            if let Some(dir) = &item.git_dir
+                && let Err(e) = crate::git::forget_worktree(dir, &item.path)
+            {
+                done.problems.push(format!("{}: {e}", item.path.display()));
             }
             let _ = std::fs::remove_file(self.record(item.id));
             // The one beside a worktree goes with its last item.

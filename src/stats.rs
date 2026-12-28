@@ -105,7 +105,10 @@ pub struct Worktree<'a> {
 
 impl<'a> Worktree<'a> {
     pub fn of(path: &'a str) -> Option<Self> {
-        let (repo, rest) = path.split_once("/.claude/worktrees/")?;
+        const PLACE: &str = "/.claude/worktrees/";
+        // A session in a worktree makes those of its subagents inside that one.
+        let (repo, _) = path.split_once(PLACE)?;
+        let (_, rest) = path.rsplit_once(PLACE)?;
         let (name, inside) = rest.split_once('/').unwrap_or((rest, ""));
         Some(Worktree {
             root: &path[..path.len() - rest.len() + name.len()],

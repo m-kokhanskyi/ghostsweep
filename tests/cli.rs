@@ -338,6 +338,152 @@ fn deleted_build_output_can_be_brought_back_and_then_stays() {
     assert!(run(&["trash"]).contains("empty"));
 }
 
+/// Make every file below `dir` look last changed `days` ago.
+fn age(dir: &Path, days: u64) {
+    let then = std::time::SystemTime::now() - std::time::Duration::from_secs(days * 86_400);
+    for entry in fs::read_dir(dir).unwrap().flatten() {
+        match entry.file_type().unwrap().is_dir() {
+            true => age(&entry.path(), days),
+            false => fs::File::open(entry.path())
+                .unwrap()
+                .set_modified(then)
+                .unwrap(),
+        }
+    }
+}
+
+#[test]
+fn a_worktree_nobody_used_for_a_month_goes_to_the_trash_and_comes_back() {
+    let _serial = serial();
+    let base = TempDir::new().unwrap();
+    let (main, _) = repo_with_teardown(base.path());
+    let [old, new] = ["old", "new"].map(|n| main.join(".claude/worktrees").join(n));
+    for wt in [&old, &new] {
+        git(&main, &["worktree", "add", "-q", wt.to_str().unwrap()]);
+        write(&wt.join(".gitignore"), "target/\n");
+        write(&wt.join("target/out"), "built");
+        write(&wt.join("notes.txt"), "not committed");
+    }
+    for (name, days) in [("old", 31), ("new", 29)] {
+        age(&main.join(".claude/worktrees").join(name), days);
+        age(&main.join(".git/worktrees").join(name), days);
+    }
+    let home = home_with_archived_session("month", &main);
+    let run = |args: &[&str]| {
+        let out = ghostsweep(home.path(), args);
+        String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).into_owned()
+    };
+
+    let status = run(&["status"]);
+    assert!(status.contains("whole worktrees"), "{status}");
+    let pass = run(&["run"]);
+    assert!(pass.contains("2 build dirs, 1 worktrees"), "{pass}");
+    assert!(!old.exists(), "{pass}");
+    assert!(new.join("notes.txt").exists() && !new.join("target").exists());
+
+    // The next pass leaves it in the trash, and the worktree is whole again after.
+    run(&["run"]);
+    let cleaned = run(&["cleaned"]);
+    assert!(cleaned.contains("old"), "{cleaned}");
+    let back = run(&["restore", old.to_str().unwrap()]);
+    assert!(back.contains("restored"), "{back}");
+    for file in ["notes.txt", "target/out", ".ghostsweep.toml"] {
+        assert!(old.join(file).exists(), "{file}: {back}");
+    }
+    git(&old, &["status"]);
+    let pass = run(&["run"]);
+    assert!(old.join("target/out").exists(), "{pass}");
+
+    // Switched off, it stays.
+    age(&new, 60);
+    age(&main.join(".git/worktrees/new"), 60);
+    write(
+        &home.path().join(".config/ghostsweep/config.toml"),
+        "mode = \"auto\"\nnotify = false\nreap_worktrees = false\n",
+    );
+    run(&["run"]);
+    assert!(new.exists());
+}
+
+#[test]
+fn a_worktree_whose_files_change_while_the_pass_looks_stays() {
+    let _serial = serial();
+    // Build output alone is due after 5 days, the whole worktree after 31.
+    for (days, due) in [(5, "target/out"), (31, "notes.txt")] {
+        let base = TempDir::new().unwrap();
+        let (main, _) = repo_with_teardown(base.path());
+        let wt = main.join(".claude/worktrees/agent-1");
+        git(&main, &["worktree", "add", "-q", wt.to_str().unwrap()]);
+        write(&wt.join(".gitignore"), "target/\n");
+        write(&wt.join("notes.txt"), "x");
+        write(&wt.join(due), "x");
+        let home = home_with_archived_session("agent", &main);
+        let h = home.path();
+        // Asked after the files were looked at for the first time.
+        let git = real_git();
+        let body = format!(
+            "case \"$*\" in *check-ignore*|*symbolic-ref*) [ -e {0} ] || {{ touch {0}; \
+             touch {1}; }};; esac; exec {git} \"$@\"",
+            h.join("touched").display(),
+            wt.join("notes.txt").display(),
+        );
+        let path = shim(h, "git", &body);
+        age(&wt, days);
+        age(&main.join(".git/worktrees/agent-1"), days);
+        let run = ghostsweep_with(h, &["run", "--no-docker"], &path)
+            .stdout(std::process::Stdio::piped())
+            .output()
+            .unwrap();
+        let out = String::from_utf8_lossy(&run.stdout).into_owned();
+        assert!(h.join("touched").exists() && out.contains("REAP"), "{out}");
+        assert!(wt.join(due).exists(), "{days}: {out}");
+    }
+}
+
+#[test]
+fn without_a_trash_a_worktree_is_deleted_at_once_and_its_branch_stays() {
+    let _serial = serial();
+    let base = TempDir::new().unwrap();
+    let (main, _) = repo_with_teardown(base.path());
+    let wt = main.join(".claude/worktrees/agent-1");
+    git(&main, &["worktree", "add", "-q", wt.to_str().unwrap()]);
+    age(&wt, 31);
+    age(&main.join(".git/worktrees/agent-1"), 31);
+    let home = home_with_archived_session("gone", &main);
+    write(
+        &home.path().join(".config/ghostsweep/config.toml"),
+        "mode = \"auto\"\nnotify = false\ntrash_for = \"0h\"\n",
+    );
+    let out = ghostsweep(home.path(), &["run"]);
+    let out = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(!wt.exists() && out.contains("freed"), "{out}");
+    let out = ghostsweep(home.path(), &["trash"]);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("empty"));
+    // Free again, so git has forgotten the worktree.
+    git(&main, &["checkout", "-q", "agent-1"]);
+}
+
+#[test]
+fn docker_that_does_not_answer_keeps_a_worktree_and_one_that_is_off_does_not() {
+    let _serial = serial();
+    let off = "echo 'Cannot connect to the Docker daemon at unix:///x' >&2; exit 1";
+    let hides = "case $1 in ps) echo abc;; *) exit 1;; esac";
+    for (docker, stays) in [(hides, true), (off, false)] {
+        let base = TempDir::new().unwrap();
+        let (main, _) = repo_with_teardown(base.path());
+        let wt = main.join(".claude/worktrees/agent-1");
+        git(&main, &["worktree", "add", "-q", wt.to_str().unwrap()]);
+        age(&wt, 31);
+        age(&main.join(".git/worktrees/agent-1"), 31);
+        let home = home_with_archived_session("dock", &main);
+        let path = shim(home.path(), "docker", docker);
+        ghostsweep_with(home.path(), &["run"], &path)
+            .status()
+            .unwrap();
+        assert_eq!(wt.exists(), stays, "{docker}");
+    }
+}
+
 /// With a real QEMU where there is one; skipped elsewhere.
 #[test]
 fn a_virtual_machine_of_an_archived_session_is_stopped_and_one_of_a_person_stays() {

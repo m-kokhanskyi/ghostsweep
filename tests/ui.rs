@@ -1085,6 +1085,8 @@ fn deleted_build_output_is_brought_back_from_the_trash_tab() {
         bytes: 2_000_000,
         moved: u64::MAX,
         owner: String::new(),
+        git_dir: None,
+        deleting: false,
         restored: None,
     };
     let facts = |trash| Facts {

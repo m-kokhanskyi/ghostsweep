@@ -7,10 +7,11 @@ use ghostsweep::assess::{Policy, Verdict};
 use ghostsweep::claude::ClaudePaths;
 use ghostsweep::config::Config;
 use ghostsweep::disk::{
-    ArtifactFinding, DiskThresholds, assess_artifacts, contents, find_artifacts, remove_artifact,
+    ArtifactFinding, DiskThresholds, Places, assess_artifacts, contents, find_artifacts,
+    remove_artifact,
 };
 use ghostsweep::executor::SysControl;
-use ghostsweep::git::{checkout, tracks_anything_under};
+use ghostsweep::git::{checkout, linked_worktrees, tracks_anything_under};
 use ghostsweep::log::Log;
 use ghostsweep::os::canonical;
 use ghostsweep::pass::{Assessment, Fresh, Scope, Setup, Summary, reap};
@@ -21,6 +22,7 @@ const DAY: u64 = 86_400;
 const THRESHOLDS: DiskThresholds = DiskThresholds {
     idle: Duration::from_secs(3 * DAY),
     archived: Duration::from_secs(3600),
+    worktree: None,
 };
 
 fn git(dir: &Path, args: &[&str]) {
@@ -102,6 +104,17 @@ fn sessions(list: Vec<Session>) -> Sessions {
     }
 }
 
+/// Git as it is, and these working dirs of processes that stay.
+fn places(in_use: &[PathBuf]) -> Places<'_> {
+    Places {
+        in_use,
+        stacks: Some(&[]),
+        checkout: &|p| checkout(p),
+        worktrees: &|p| linked_worktrees(p),
+        may_forget: &|_| Ok(()),
+    }
+}
+
 /// What a pass finds in the worktree of a session archived five days ago.
 fn assess_stale(r: &Repo, policy: &Policy) -> Vec<ArtifactFinding> {
     assess_artifacts(
@@ -110,8 +123,7 @@ fn assess_stale(r: &Repo, policy: &Policy) -> Vec<ArtifactFinding> {
         THRESHOLDS,
         &names(),
         SystemTime::now(),
-        &[],
-        &|p| checkout(p),
+        &places(&[]),
     )
 }
 
@@ -203,8 +215,7 @@ fn stale_worktree_of_dead_session_is_reaped_recent_one_kept() {
         THRESHOLDS,
         &names(),
         SystemTime::now(),
-        &[],
-        &|p| checkout(p),
+        &places(&[]),
     );
     let f2 = assess_artifacts(
         &recent,
@@ -212,8 +223,7 @@ fn stale_worktree_of_dead_session_is_reaped_recent_one_kept() {
         THRESHOLDS,
         &names(),
         SystemTime::now(),
-        &[],
-        &|p| checkout(p),
+        &places(&[]),
     );
 
     assert_eq!(f1.len(), 2);
@@ -244,8 +254,7 @@ fn main_checkout_and_live_sessions_are_not_touched() {
         THRESHOLDS,
         &names(),
         SystemTime::now(),
-        &[],
-        &|p| checkout(p),
+        &places(&[]),
     );
 
     assert!(
@@ -287,8 +296,7 @@ fn artifacts_in_an_allowlisted_path_are_kept() {
         THRESHOLDS,
         &names(),
         SystemTime::now(),
-        &[],
-        &|p| checkout(p),
+        &places(&[]),
     );
 
     let build = f.iter().find(|f| f.path == r.wt.join("build")).unwrap();
@@ -310,8 +318,7 @@ fn archived_worktree_is_cleaned_after_an_hour_unless_a_session_there_was_only_le
             THRESHOLDS,
             &names(),
             SystemTime::now(),
-            in_use,
-            &|p| checkout(p),
+            &places(in_use),
         );
         assert_eq!(f.len(), 2);
         f[0].judged.decision.rule.name()

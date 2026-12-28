@@ -323,6 +323,13 @@ fn ask_for_limits(path: &std::path::Path) -> anyhow::Result<()> {
             "d",
         ),
         (
+            "worktree_threshold",
+            config.worktree_threshold.is_some(),
+            "After how long to remove a worktree that nobody uses? Its branch stays.",
+            "30d",
+            "d",
+        ),
+        (
             "simulator_threshold",
             config.simulator_threshold.is_some() || !cfg!(target_os = "macos"),
             "After how long to shut down an iOS simulator that nobody uses?",
@@ -478,7 +485,10 @@ fn purge(keep: Duration, limit: u64) -> anyhow::Result<bool> {
     let done = trash()?.purge(keep, limit);
     if done.items > 0 {
         let size = ghostsweep::text::format_bytes(done.bytes);
-        println!("Emptied from the trash: {} dirs, freed {size}", done.items);
+        println!(
+            "Emptied from the trash: {} folders, freed {size}",
+            done.items
+        );
     }
     for problem in &done.problems {
         eprintln!("ghostsweep: {}", printable(problem));

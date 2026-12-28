@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use crate::assess::{Decision, Finding, Kind, Verdict};
+use crate::disk::ArtifactFinding;
 use crate::os::format_duration;
 use crate::pass::Assessment;
 use crate::text::{format_bytes, printable, short, tilde};
@@ -122,15 +123,21 @@ fn render_compose(out: &mut String, a: &Assessment, opts: &ReportOptions) {
 }
 
 fn render_artifacts(out: &mut String, a: &Assessment, opts: &ReportOptions) {
-    let shown: Vec<_> = a
-        .artifacts
-        .iter()
-        .filter(|f| opts.all || f.judged.decision.verdict != Verdict::Keep)
-        .collect();
+    for (title, worktrees) in [("● build output", false), ("● whole worktrees", true)] {
+        let shown = a
+            .artifacts
+            .iter()
+            .filter(|f| f.is_worktree() == worktrees)
+            .filter(|f| opts.all || f.judged.decision.verdict != Verdict::Keep);
+        render_dirs(out, title, shown.collect());
+    }
+}
+
+fn render_dirs(out: &mut String, title: &str, shown: Vec<&ArtifactFinding>) {
     if shown.is_empty() {
         return;
     }
-    heading(out, "● build output".into());
+    heading(out, title.into());
     for f in shown {
         line(
             out,
@@ -140,7 +147,10 @@ fn render_artifacts(out: &mut String, a: &Assessment, opts: &ReportOptions) {
                 format_bytes(f.bytes),
                 tilde(&f.path.display().to_string()),
                 decision_text(&f.judged.decision),
-                f.judged.ownership.owner
+                match f.judged.is_unowned() {
+                    true => "none",
+                    false => &f.judged.ownership.owner,
+                }
             ),
         );
     }
@@ -163,9 +173,14 @@ fn summary(a: &Assessment) -> String {
     };
     let sims = a.simulators.iter().filter(|f| f.judged.is_reap()).count();
     let compose = a.compose.iter().filter(|f| f.judged.is_reap()).count();
-    let dirs: Vec<_> = a.artifacts.iter().filter(|f| f.judged.is_reap()).collect();
+    let reaped = a.artifacts.iter().filter(|f| f.judged.is_reap());
+    let (worktrees, dirs): (Vec<_>, Vec<_>) = reaped.partition(|f| f.is_worktree());
+    let worktrees = match worktrees.len() {
+        0 => String::new(),
+        n => format!(", {n} whole worktrees"),
+    };
     let mut s = format!(
-        "Summary: {} processes to reap ({emulators} emulators{vms}), {sims} simulators, {compose} compose stacks, {} build dirs ({}), {} reported, {} kept",
+        "Summary: {} processes to reap ({emulators} emulators{vms}), {sims} simulators, {compose} compose stacks, {} build dirs ({}){worktrees}, {} reported, {} kept",
         reap_procs.len(),
         dirs.len(),
         format_bytes(dirs.iter().map(|f| f.bytes).sum()),

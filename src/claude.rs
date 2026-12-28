@@ -204,8 +204,12 @@ pub fn load_sessions(paths: &ClaudePaths, alive: &dyn Fn(u32) -> bool) -> Sessio
 
     for dir in &paths.other_projects {
         let theirs = transcripts(dir, &mut out.problems);
-        out.elsewhere
-            .extend(theirs.into_iter().map(|(_, id, _)| id));
+        for (path, id, _) in theirs {
+            out.elsewhere.insert(id);
+            let slug = path.parent().and_then(Path::file_name);
+            out.elsewhere_dirs
+                .extend(slug.map(|n| n.to_string_lossy().into_owned()));
+        }
     }
 
     for file in walk_files(&paths.registry, &mut out.problems) {

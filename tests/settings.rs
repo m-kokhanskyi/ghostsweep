@@ -90,6 +90,7 @@ fn enable_refuses_a_config_with_which_every_pass_would_fail() {
         "disk_threshold",
         "archived_disk_threshold",
         "simulator_threshold",
+        "worktree_threshold",
     ] {
         let home = TempDir::new().unwrap();
         let path = default_config(home.path());

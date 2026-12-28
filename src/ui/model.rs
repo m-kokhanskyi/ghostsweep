@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use crate::assess::{
-    Decision, Finding, Judged, Kind, Ownership, Policy, Verdict, worktree_is_dead,
+    Decision, Finding, Judged, Kind, Ownership, Policy, Verdict, worktree_is_free,
 };
 use crate::config::Mode;
 use crate::disk::ArtifactFinding;
@@ -88,7 +88,7 @@ impl Item {
         &self.judged().decision.reason
     }
 
-    /// One column of what it is: `process`, `emulator`, `vm`, `stack`, `build`, `simulator`.
+    /// One column of what it is: `process`, `emulator`, `vm`, `stack`, `build`, `worktree`, `simulator`.
     pub fn kind(&self) -> &'static str {
         match self {
             Item::Process(f) => match f.kind {
@@ -97,6 +97,7 @@ impl Item {
                 Kind::VirtualMachine { .. } => "vm",
             },
             Item::Compose(_) => "stack",
+            Item::Dir(f) if f.is_worktree() => "worktree",
             Item::Dir(_) => "build",
             Item::Simulator(_) => "simulator",
         }
@@ -235,7 +236,7 @@ pub fn still_stoppable(
     let mut kept = Vec::new();
     for item in items {
         if let Item::Dir(f) = &item {
-            if worktree_is_dead(&f.checkout, &look.sessions, policy, SystemTime::now()).is_none() {
+            if worktree_is_free(&f.checkout, &look.sessions, policy, SystemTime::now()).is_none() {
                 return Err(format!(
                     "a session in {} is in use again",
                     tilde(&f.checkout.display().to_string())
@@ -318,6 +319,7 @@ impl Group {
             ("simulator", "simulator", "simulators"),
             ("stack", "stack", "stacks"),
             ("process", "process", "processes"),
+            ("worktree", "worktree", "worktrees"),
         ] {
             match self.items.iter().filter(|i| i.kind() == kind).count() {
                 0 => {}
@@ -329,7 +331,7 @@ impl Group {
             .items
             .iter()
             .filter_map(|i| match i {
-                Item::Dir(f) => Some(f.bytes),
+                Item::Dir(f) if !f.is_worktree() => Some(f.bytes),
                 _ => None,
             })
             .sum();
@@ -384,6 +386,10 @@ pub fn groups(a: &Assessment) -> Vec<Group> {
                 owner: "iOS simulators".into(),
                 owner_state: "no owner".into(),
                 ..Default::default()
+            },
+            Item::Dir(f) if f.judged.is_unowned() => Ownership {
+                owner: tilde(&f.checkout.display().to_string()),
+                ..f.judged.ownership.clone()
             },
             _ => item.judged().ownership.clone(),
         };
