@@ -1,9 +1,9 @@
 name: ci
 
+# Changes to main are tested before the push; this is for pull requests, or by hand.
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
