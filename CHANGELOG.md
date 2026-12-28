@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- The branch of a whole worktree that ghostsweep removed is now deleted too, 7 days after the worktree went to the trash, also with commits you never pushed. It stays when it moved meanwhile, is checked out elsewhere, is a shared one such as `main` or `dev`, or has commits of somebody else that no other branch has. `ghostsweep log` shows the commit it pointed to. `reap_branches = false` keeps all of them.
+- `reap_remote_branches = true` also deletes its copy on the server. This is off by default, and `install` does not ask about it.
+
 ## 0.2.0
 
 - Build output is also cleaned in worktrees below `.claude/worktrees` that no session names, such as those of subagents, after 3 days without a change.

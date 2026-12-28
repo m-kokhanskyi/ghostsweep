@@ -1,6 +1,7 @@
 //! ghostsweep: find and clean up resources left behind by dead AI agent sessions.
 
 pub mod assess;
+pub mod branch;
 pub mod claude;
 pub mod cleanups;
 pub mod config;

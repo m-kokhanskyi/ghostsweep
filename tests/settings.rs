@@ -335,3 +335,18 @@ fn the_size_of_the_trash_is_read_and_a_wrong_one_refused() {
     assert_eq!(config.trash_for().unwrap().as_secs(), 12 * 3600);
     assert_eq!(config.allow.avd, ["a"]);
 }
+
+#[test]
+fn a_branch_on_the_server_goes_only_when_a_person_wrote_so() {
+    let home = TempDir::new().unwrap();
+    let path = home.path().join("config.toml");
+    let reap = |body: &str| {
+        write(&path, body);
+        let reap = Config::load(&path).unwrap().branches();
+        (reap.local, reap.on_server)
+    };
+    assert_eq!(reap(""), (true, false));
+    assert_eq!(reap("reap_remote_branches = true\n"), (true, true));
+    let off = "reap_branches = false\nreap_remote_branches = true\n";
+    assert_eq!(reap(off), (false, false));
+}

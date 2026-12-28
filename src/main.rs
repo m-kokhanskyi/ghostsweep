@@ -325,7 +325,7 @@ fn ask_for_limits(path: &std::path::Path) -> anyhow::Result<()> {
         (
             "worktree_threshold",
             config.worktree_threshold.is_some(),
-            "After how long to remove a worktree that nobody uses? Its branch stays.",
+            "After how long to remove a worktree that nobody uses?",
             "30d",
             "d",
         ),
@@ -481,8 +481,8 @@ fn restore(what: &[String]) -> anyhow::Result<ExitCode> {
 
 /// Delete for good what is in the trash for longer than `keep`, and the oldest
 /// past `limit` bytes. False when something could not be deleted.
-fn purge(keep: Duration, limit: u64) -> anyhow::Result<bool> {
-    let done = trash()?.purge(keep, limit);
+fn purge(config: &Config, keep: Duration, limit: u64) -> anyhow::Result<bool> {
+    let done = trash()?.with_branches(config.branches()).purge(keep, limit);
     if done.items > 0 {
         let size = ghostsweep::text::format_bytes(done.bytes);
         println!(
@@ -490,7 +490,33 @@ fn purge(keep: Duration, limit: u64) -> anyhow::Result<bool> {
             done.items
         );
     }
-    for problem in &done.problems {
+    let log = Log::open(log::default_path());
+    for deleted in &done.branches {
+        let (name, tip) = (&deleted.branch.name, &deleted.branch.tip);
+        let also = deleted.remote.as_ref();
+        let also = also.map_or(String::new(), |r| format!(", also on {r}"));
+        let subject = log::Subject {
+            resource: format!("{name} {tip}"),
+            kind: log::Kind::Branch,
+            name: format!("{name} {tip}"),
+            owner: "",
+            title: None,
+            rule: ghostsweep::rule::Rule::BranchStale,
+            reason: &format!("of the worktree {}", deleted.worktree.display()),
+        };
+        let result = (log::Effect::Done, format!("deleted{also}"));
+        log.write(&log::Entry::new(
+            config.mode.name(),
+            &subject,
+            log::Action::DeleteBranch,
+            result,
+        ));
+        println!(
+            "{}",
+            printable(&format!("Deleted the branch {name} (was {tip}){also}"))
+        );
+    }
+    for problem in done.waiting.iter().chain(&done.problems) {
         eprintln!("ghostsweep: {}", printable(problem));
     }
     Ok(done.problems.is_empty())
@@ -616,7 +642,8 @@ fn real_main(cli: &Cli, telemetry: Option<&Telemetry>) -> anyhow::Result<ExitCod
         Command::Restore { what } => return restore(what),
         Command::Trash { empty: true } => {
             let _lock = log::PassLock::wait(log::default_path().as_deref());
-            return Ok(match purge(Duration::ZERO, 0)? {
+            let config = Config::load(&config_path(&cli.config)?)?;
+            return Ok(match purge(&config, Duration::ZERO, 0)? {
                 true => ExitCode::SUCCESS,
                 false => ExitCode::from(1),
             });
@@ -702,7 +729,11 @@ fn real_main(cli: &Cli, telemetry: Option<&Telemetry>) -> anyhow::Result<ExitCod
     let started = unix_now();
     let mut uncertain = will_act
         && setup.config.mode == Mode::Auto
-        && !purge(setup.config.trash_for()?, setup.config.trash_limit()?)?;
+        && !purge(
+            &setup.config,
+            setup.config.trash_for()?,
+            setup.config.trash_limit()?,
+        )?;
     let assessment = assess_all(&setup)?;
     uncertain |= assessment.is_uncertain();
 
@@ -737,7 +768,11 @@ fn real_main(cli: &Cli, telemetry: Option<&Telemetry>) -> anyhow::Result<ExitCod
             &mut SysControl::new()?,
         )?;
         println!("{}", summary.line());
-        uncertain |= !purge(setup.config.trash_for()?, setup.config.trash_limit()?)?;
+        uncertain |= !purge(
+            &setup.config,
+            setup.config.trash_for()?,
+            setup.config.trash_limit()?,
+        )?;
         uncertain |= summary.skipped > 0 || summary.failures > 0;
         if summary.did_something() && setup.config.notify() {
             let done: Vec<_> = log::default_path()

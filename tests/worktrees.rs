@@ -6,13 +6,14 @@ use std::process::Command;
 use std::time::{Duration, SystemTime};
 
 use ghostsweep::assess::{Policy, Verdict};
+use ghostsweep::branch::Reap;
 use ghostsweep::disk::{
     ArtifactFinding, DiskThresholds, Places, assess_artifacts, may_remove_worktree, remove_worktree,
 };
 use ghostsweep::git::{checkout, linked_worktrees, may_forget};
 use ghostsweep::os::canonical;
 use ghostsweep::session::{Session, SessionState, Sessions};
-use ghostsweep::trash::Trash;
+use ghostsweep::trash::{Item, Purged, Trash};
 use tempfile::TempDir;
 
 const DAY: u64 = 86_400;
@@ -650,4 +651,271 @@ fn what_is_half_deleted_is_not_offered() {
     assert!(trash.items().is_empty());
     assert_eq!(trash.purge(Duration::from_secs(DAY), 1).items, 1);
     assert!(!item.stored.exists());
+}
+
+const LOCAL: Reap = Reap {
+    local: true,
+    on_server: false,
+};
+const EVERYWHERE: Reap = Reap {
+    local: true,
+    on_server: true,
+};
+
+impl Place {
+    /// The worktree in the trash for `days`.
+    fn in_trash_for(&self, days: u64) -> Item {
+        let mut item = self.trash().put(&self.wt, &self.wt, 5, "").unwrap();
+        let older = item.moved - days * DAY;
+        let name = item.stored.file_name().unwrap().to_str().unwrap();
+        let stored = item
+            .stored
+            .with_file_name(name.replace(&item.moved.to_string(), &older.to_string()));
+        fs::rename(&item.stored, &stored).unwrap();
+        (item.stored, item.moved) = (stored, older);
+        fs::write(self.record(), serde_json::to_string(&item).unwrap()).unwrap();
+        item
+    }
+
+    fn record(&self) -> PathBuf {
+        self.dir.path().join("state/trash/1.json")
+    }
+
+    fn purge(&self, reap: Reap) -> Purged {
+        let trash = self.trash().with_branches(reap);
+        trash.purge(Duration::from_secs(DAY), 1 << 30)
+    }
+
+    /// Who the user is in this repository.
+    fn i_am(&self, email: &str) {
+        git(&self.main, &["config", "user.email", email]);
+    }
+
+    fn has_branch(&self, name: &str) -> bool {
+        let full = format!("refs/heads/{name}");
+        try_git(&self.main, &["rev-parse", "-q", "--verify", &full]).0
+    }
+
+    /// A server with `main` and the branch of the worktree.
+    fn push(&self) -> PathBuf {
+        let server = self.dir.path().join("server.git");
+        let path = server.to_str().unwrap();
+        git(
+            self.dir.path(),
+            &["init", "-q", "--bare", "-b", "main", path],
+        );
+        git(&self.main, &["remote", "add", "origin", path]);
+        git(&self.main, &["push", "-q", "-u", "origin", "main"]);
+        git(&self.main, &["push", "-q", "-u", "origin", "agent-1"]);
+        server
+    }
+}
+
+const ME: &str = "t@example.invalid";
+
+fn on_server(server: &Path) -> String {
+    let dir = format!("--git-dir={}", server.display());
+    git(server, &[&dir, "for-each-ref", "--format=%(refname:short)"])
+}
+
+#[test]
+fn the_branch_goes_when_its_worktree_is_deleted_for_good() {
+    let p = place();
+    p.i_am(ME);
+    let tip = git(&p.wt, &["rev-parse", "HEAD"]);
+    p.in_trash_for(6);
+    assert!(p.purge(LOCAL).branches.is_empty() && p.has_branch("agent-1"));
+
+    let p = place();
+    p.i_am(ME);
+    p.in_trash_for(8);
+    let done = p.purge(LOCAL);
+    assert_eq!((done.items, done.problems), (1, vec![]));
+    assert_eq!(done.branches.len(), 1);
+    assert_eq!(done.branches[0].branch.name, "agent-1");
+    assert_eq!(done.branches[0].branch.tip.len(), tip.trim().len());
+    assert!(!p.has_branch("agent-1") && p.has_branch("main"));
+    assert!(!p.record().exists());
+}
+
+#[test]
+fn a_branch_stays_when_the_config_says_so_or_its_worktree_came_back() {
+    let p = place();
+    p.i_am(ME);
+    p.in_trash_for(8);
+    assert!(p.purge(Reap::default()).branches.is_empty());
+    assert!(p.has_branch("agent-1") && !p.record().exists());
+
+    let p = place();
+    p.i_am(ME);
+    let mut item = p.in_trash_for(8);
+    p.trash().restore(&item).unwrap();
+    item.restored = Some(item.moved);
+    fs::write(p.record(), serde_json::to_string(&item).unwrap()).unwrap();
+    assert!(p.purge(LOCAL).branches.is_empty() && !p.record().exists());
+    assert!(p.has_branch("agent-1") && p.wt.join("a.txt").exists());
+}
+
+#[test]
+fn a_trash_emptied_early_gives_the_branch_its_seven_days() {
+    let p = place();
+    p.i_am(ME);
+    let item = p.in_trash_for(2);
+    let trash = p.trash().with_branches(LOCAL);
+    assert_eq!(trash.purge(Duration::ZERO, 0).items, 1);
+    assert!(!item.stored.exists() && p.has_branch("agent-1"));
+    assert!(trash.items().is_empty() && p.record().exists());
+    // Git let go of it at once, so a person can use the branch.
+    git(&p.main, &["branch", "-m", "agent-1", "x"]);
+    git(&p.main, &["branch", "-m", "x", "agent-1"]);
+
+    let old = Item {
+        moved: item.moved - 6 * DAY,
+        deleting: true,
+        ..item.clone()
+    };
+    let name = format!("{}-{}", old.id, old.moved);
+    let old = Item {
+        stored: item.stored.with_file_name(name),
+        ..old
+    };
+    fs::write(p.record(), serde_json::to_string(&old).unwrap()).unwrap();
+    let done = trash.purge(Duration::ZERO, 0);
+    assert_eq!((done.items, done.branches.len()), (0, 1));
+    assert!(!p.has_branch("agent-1") && !p.record().exists());
+}
+
+#[test]
+fn only_an_unused_branch_with_nothing_but_my_commits_goes() {
+    let kept = |what: &str, change: &dyn Fn(&Place)| {
+        let p = place();
+        p.i_am(ME);
+        change(&p);
+        let name = git(&p.wt, &["branch", "--show-current"]);
+        p.in_trash_for(8);
+        if what == "moved" {
+            git(&p.main, &["update-ref", "refs/heads/agent-1", "main"]);
+        }
+        if what == "used" {
+            git(
+                &p.main,
+                &["worktree", "add", "-q", "-f", "../other", "agent-1"],
+            );
+        }
+        let done = p.purge(EVERYWHERE);
+        assert!(done.branches.is_empty(), "{what}");
+        assert!(p.has_branch(name.trim()), "{what}");
+    };
+    kept("moved", &|_| {});
+    kept("used", &|_| {});
+    kept("of somebody else", &|p| p.i_am("me@example.invalid"));
+    kept("one commit of somebody else", &|p| {
+        let author = "--author=o <o@example.invalid>";
+        git(
+            &p.wt,
+            &["commit", "-q", "--allow-empty", "-m", "theirs", author],
+        );
+        git(&p.wt, &["commit", "-q", "--allow-empty", "-m", "mine"]);
+    });
+    for shared in ["dev", "release/2.0"] {
+        kept(shared, &|p| {
+            git(&p.wt, &["checkout", "-q", "-b", shared]);
+        });
+    }
+    kept("the default of the server", &|p| {
+        p.push();
+        git(&p.main, &["remote", "set-head", "origin", "agent-1"]);
+    });
+}
+
+#[test]
+fn a_merged_branch_goes_whoever_wrote_the_commits() {
+    let p = place();
+    p.i_am("me@example.invalid");
+    git(&p.main, &["merge", "-q", "agent-1"]);
+    p.in_trash_for(8);
+    assert_eq!(p.purge(LOCAL).branches.len(), 1);
+    assert!(git(&p.main, &["log", "--oneline"]).contains("only here"));
+}
+
+#[test]
+fn the_server_loses_the_branch_only_when_the_config_says_so() {
+    for (reap, left) in [(LOCAL, "agent-1\nmain\n"), (EVERYWHERE, "main\n")] {
+        let p = place();
+        p.i_am(ME);
+        let server = p.push();
+        p.in_trash_for(8);
+        let done = p.purge(reap);
+        assert_eq!((done.waiting, done.problems), (vec![], vec![]));
+        let remote = reap.on_server.then(|| "origin".to_string());
+        assert_eq!(done.branches[0].remote, remote);
+        assert!(!p.has_branch("agent-1"));
+        assert_eq!(on_server(&server), left);
+    }
+}
+
+#[test]
+fn the_server_keeps_what_is_not_only_mine() {
+    let kept = |what: &str, change: &dyn Fn(&Place, &Path)| {
+        let p = place();
+        p.i_am(ME);
+        let server = p.push();
+        change(&p, &server);
+        let before = on_server(&server);
+        p.in_trash_for(8);
+        let done = p.purge(EVERYWHERE);
+        assert_eq!(done.waiting, Vec::<String>::new(), "{what}");
+        assert_eq!(done.branches[0].remote, None, "{what}");
+        assert_eq!(on_server(&server), before, "{what}");
+    };
+    // Its upstream is `main`, and it was never pushed under its own name.
+    kept("main", &|p, _| {
+        git(&p.main, &["push", "-q", "origin", ":agent-1"]);
+        git(&p.main, &["branch", "-q", "-u", "origin/main", "agent-1"]);
+    });
+    kept("somebody pushed more", &|p, server| {
+        let clone = p.dir.path().join("clone");
+        let (from, to) = (server.to_str().unwrap(), clone.to_str().unwrap());
+        git(p.dir.path(), &["clone", "-q", "-b", "agent-1", from, to]);
+        git(&clone, &["commit", "-q", "--allow-empty", "-m", "more"]);
+        git(&clone, &["push", "-q", "origin", "agent-1"]);
+    });
+    kept("the default there", &|_, server| {
+        let dir = format!("--git-dir={}", server.display());
+        git(
+            server,
+            &[&dir, "symbolic-ref", "HEAD", "refs/heads/agent-1"],
+        );
+    });
+    kept("theirs, and merged", &|p, _| {
+        git(&p.main, &["merge", "-q", "agent-1"]);
+        git(&p.main, &["push", "-q", "origin", "main"]);
+        p.i_am("me@example.invalid");
+    });
+}
+
+#[test]
+fn a_server_that_is_away_is_asked_again_for_some_days() {
+    let p = place();
+    p.i_am(ME);
+    let server = p.push();
+    let away = p.dir.path().join("away.git");
+    fs::rename(&server, &away).unwrap();
+    p.in_trash_for(8);
+    let done = p.purge(EVERYWHERE);
+    assert_eq!((done.waiting.len(), done.branches.len()), (1, 0));
+    assert!(p.has_branch("agent-1") && p.record().exists());
+    assert!(p.trash().items().is_empty());
+
+    fs::rename(&away, &server).unwrap();
+    let done = p.purge(EVERYWHERE);
+    assert_eq!(done.branches[0].remote.as_deref(), Some("origin"));
+    assert_eq!(on_server(&server), "main\n");
+
+    let p = place();
+    p.i_am(ME);
+    fs::rename(p.push(), p.dir.path().join("away.git")).unwrap();
+    p.in_trash_for(15);
+    assert_eq!(p.purge(EVERYWHERE).waiting.len(), 1);
+    assert!(p.has_branch("agent-1") && !p.record().exists());
 }

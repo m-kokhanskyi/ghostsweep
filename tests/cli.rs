@@ -1633,3 +1633,84 @@ fn a_damaged_record_of_teardowns_never_names_a_process_to_kill() {
     let pids: Vec<u32> = running.list.iter().map(|t| t.pid).collect();
     assert_eq!(pids, [8]);
 }
+
+#[test]
+fn the_branch_of_a_removed_worktree_goes_and_the_log_names_its_commit() {
+    let _serial = serial();
+    for (config, local, server) in [
+        ("", false, true),
+        ("reap_remote_branches = true\n", false, false),
+        (
+            "reap_branches = false\nreap_remote_branches = true\n",
+            true,
+            true,
+        ),
+    ] {
+        let base = TempDir::new().unwrap();
+        let (main, _) = repo_with_teardown(base.path());
+        let remote = base.path().join("server.git");
+        let wt = main.join(".claude/worktrees/agent-1");
+        git(
+            base.path(),
+            &["init", "-q", "--bare", remote.to_str().unwrap()],
+        );
+        git(
+            &main,
+            &["remote", "add", "origin", remote.to_str().unwrap()],
+        );
+        git(&main, &["config", "user.email", "me@example.invalid"]);
+        git(&main, &["worktree", "add", "-q", wt.to_str().unwrap()]);
+        let commit = ["commit", "-q", "--allow-empty", "-m", "x"];
+        let author = "--author=me <me@example.invalid>";
+        git(&wt, &[&commit[..], &[author]].concat());
+        git(&main, &["push", "-q", "origin", "HEAD:main", "agent-1"]);
+        git(&main, &["fetch", "-q"]);
+        git(
+            &remote,
+            &["--git-dir=.", "symbolic-ref", "HEAD", "refs/heads/main"],
+        );
+        let home = home_with_archived_session("agent", &main);
+        write(
+            &home.path().join(".config/ghostsweep/config.toml"),
+            &format!("mode = \"auto\"\nnotify = false\n{config}"),
+        );
+        // It went to the trash 8 days ago.
+        let state = home.path().join(".state/ghostsweep");
+        let trash = ghostsweep::trash::Trash::of_log(&state.join("log.jsonl")).with_bin(|_| None);
+        let mut item = trash.put(&wt, &wt, 5, "").unwrap();
+        let tip = item.branch.clone().unwrap().tip;
+        item.moved -= 8 * 86_400;
+        let stored = item
+            .stored
+            .with_file_name(format!("{}-{}", item.id, item.moved));
+        fs::rename(&item.stored, &stored).unwrap();
+        item.stored = stored;
+        let record = state.join("trash/1.json");
+        write(&record, &serde_json::to_string(&item).unwrap());
+
+        let out = ghostsweep(home.path(), &["run"]);
+        let out = String::from_utf8_lossy(&out.stdout).into_owned();
+        let exists = |dir: &Path, extra: &[&str]| {
+            let list = ["for-each-ref", "--format=%(refname)", "refs/heads"];
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args([extra, &list].concat())
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            String::from_utf8_lossy(&out.stdout).contains("agent-1")
+        };
+        assert!(!record.exists(), "{out}");
+        assert_eq!(exists(&main, &[]), local, "{config}: {out}");
+        assert_eq!(exists(&remote, &["--git-dir=."]), server, "{config}: {out}");
+        let log = ghostsweep(home.path(), &["log"]);
+        let log = String::from_utf8_lossy(&log.stdout).into_owned();
+        assert_eq!(
+            log.contains(&format!("branch agent-1 {tip}")),
+            !local,
+            "{log}"
+        );
+        assert_eq!(log.contains("also on origin"), !server, "{log}");
+    }
+}

@@ -134,11 +134,21 @@ Only what git ignores is deleted, and never a directory with a tracked file or a
 
 ### Whole worktrees
 
-Claude Code makes git worktrees in `.claude/worktrees` for sessions and subagents, and many stay for ever. One goes to the trash when nothing in it changed for 30 days, nothing runs there, and its sessions were archived or deleted or it never had one. **This also holds for a worktree with uncommitted changes or commits you never pushed.** The branch and its commits stay in the repository, and `ghostsweep restore` brings the folder back with everything in it for 7 days.
+Claude Code makes git worktrees in `.claude/worktrees` for sessions and subagents, and many stay for ever. One goes to the trash when nothing in it changed for 30 days, nothing runs there, and its sessions were archived or deleted or it never had one. **This also holds for a worktree with uncommitted changes or commits you never pushed.** `ghostsweep restore` brings the folder back with everything in it for 7 days.
 
 These stay: worktrees you made elsewhere, the worktree of a session you have not archived, a locked one, one with commits on no branch, and one that holds another git repository.
 
 Change the time with `worktree_threshold`, or keep all of them with `reap_worktrees = false`. To keep one, add its path to `[allow]`.
+
+After those 7 days its branch is deleted too, **even if you never pushed it**. A branch stays when:
+
+- it moved since, or is checked out somewhere else;
+- it is the default branch or a shared one, such as `main`, `dev` or `release/2.0`;
+- it has commits by somebody else that are on no other branch.
+
+`ghostsweep log` shows the commit it pointed to, and `git branch <name> <commit>` brings it back for as long as git still has that commit. `reap_branches = false` keeps all branches.
+
+The copy on GitHub or another server stays unless you set `reap_remote_branches = true`. Then it goes as well, if all commits in it are yours. **This closes its open pull request, your team sees it, and nothing on the server brings it back.** `install` never asks about it.
 
 ## Undo
 
@@ -201,6 +211,8 @@ simulator_threshold = "24h"
 reap_disk = true
 worktree_threshold = "30d"      # worktrees of Claude Code that nobody uses
 reap_worktrees = true           # false keeps them
+reap_branches = true            # their branches go too, 7 days later
+reap_remote_branches = false    # true: also on the server, which closes pull requests
 trash_for = "24h"               # how long deleted build output can be restored
 trash_limit = "20GB"            # past this the oldest is deleted earlier
 notify = true                   # a click opens `ghostsweep cleaned` (macOS)

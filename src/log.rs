@@ -38,6 +38,8 @@ pub enum Kind {
     Dir,
     /// the path of the worktree.
     Teardown,
+    /// the name and the commit it pointed to.
+    Branch,
     /// Not recorded, or only another version knows it.
     #[default]
     #[serde(other)]
@@ -62,6 +64,8 @@ pub enum Action {
     #[serde(rename = "compose down")]
     ComposeDown,
     Delete,
+    #[serde(rename = "delete branch")]
+    DeleteBranch,
     Teardown,
     Skip,
     /// Of another version: still shown by `log`.

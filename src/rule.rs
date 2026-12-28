@@ -34,6 +34,8 @@ pub enum Rule {
     ArtifactsRecent,
     /// A whole worktree that Claude Code made and nobody uses any more.
     WorktreeStale,
+    /// The branch of one that was deleted for good.
+    BranchStale,
     /// Removing it could lose something, or somebody locked it.
     WorktreeKept,
     /// A person brought it back from the trash.
@@ -76,6 +78,7 @@ impl Rule {
             Rule::ArtifactsStale => "artifacts-stale",
             Rule::ArtifactsRecent => "artifacts-recent",
             Rule::WorktreeStale => "worktree-stale",
+            Rule::BranchStale => "branch-stale",
             Rule::WorktreeKept => "worktree-kept",
             Rule::Restored => "restored",
             Rule::BootTimeUnknown => "boot-time-unknown",

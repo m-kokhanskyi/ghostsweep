@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::branch::{self, Branch, Outcome, Reap};
 use crate::os::{format_duration, home_dir, output_with_timeout, remove_tree};
 use crate::text::format_bytes;
 
@@ -43,6 +44,9 @@ pub struct Item {
     /// Of a whole worktree: what git keeps about it in the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git_dir: Option<PathBuf>,
+    /// Of a whole worktree: what was checked out there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<Branch>,
     /// Its deletion for good has begun: what is left is not whole.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deleting: bool,
@@ -166,6 +170,7 @@ pub struct Trash {
     dir: PathBuf,
     /// The system's, for a directory at the given path. Tests have their own.
     bin: fn(&Path) -> Option<PathBuf>,
+    reap: Reap,
 }
 
 /// What [`Trash::purge`] did.
@@ -174,6 +179,18 @@ pub struct Purged {
     pub bytes: u64,
     pub items: usize,
     pub problems: Vec<String>,
+    pub branches: Vec<DeletedBranch>,
+    /// Servers that did not answer or refused; tried again next time.
+    pub waiting: Vec<String>,
+}
+
+#[derive(Debug)]
+pub struct DeletedBranch {
+    /// Where its worktree was.
+    pub worktree: PathBuf,
+    pub branch: Branch,
+    /// Where it was deleted too.
+    pub remote: Option<String>,
 }
 
 impl Trash {
@@ -182,11 +199,17 @@ impl Trash {
         Trash {
             dir: log.with_file_name("trash"),
             bin: system_bin,
+            reap: Reap::default(),
         }
     }
 
     pub fn with_bin(self, bin: fn(&Path) -> Option<PathBuf>) -> Trash {
         Trash { bin, ..self }
+    }
+
+    /// Also delete the branches of worktrees; without this they stay.
+    pub fn with_branches(self, reap: Reap) -> Trash {
+        Trash { reap, ..self }
     }
 
     fn record(&self, id: u64) -> PathBuf {
@@ -275,6 +298,7 @@ impl Trash {
             git_dir: (path == worktree)
                 .then(|| crate::git::worktree_dir(worktree))
                 .flatten(),
+            branch: (path == worktree).then(|| branch::of(worktree)).flatten(),
             deleting: false,
             restored: None,
         };
@@ -377,6 +401,7 @@ impl Trash {
         let mut held: u64 = output().map(|i| i.bytes).sum();
         // One that alone is over the limit would be gone right after it was put there.
         let newest = output().next_back().map(|i| i.id).filter(|_| limit > 0);
+        let mut server_failed = false;
         for item in self.records() {
             let since = |t: u64| Duration::from_secs(now().saturating_sub(t));
             let over = match item.restored {
@@ -395,7 +420,7 @@ impl Trash {
             if !over {
                 continue;
             }
-            let taken_out = item.restored.is_none() && item.was_taken_out();
+            let taken_out = item.restored.is_none() && !item.deleting && item.was_taken_out();
             if item.restored.is_none() && item.stored.is_dir() {
                 let begun = Item {
                     deleting: true,
@@ -425,6 +450,39 @@ impl Trash {
                 && let Err(e) = crate::git::forget_worktree(dir, &item.path)
             {
                 done.problems.push(format!("{}: {e}", item.path.display()));
+            }
+            if let (Some(dir), Some(branch)) = (&item.git_dir, &item.branch)
+                && self.reap.local
+                && item.restored.is_none()
+                && !taken_out
+            {
+                // However early the folder went, as when a person emptied the trash.
+                let mut later = since(item.moved) < WORKTREE_FOR || server_failed;
+                if !later {
+                    match branch::delete(dir, branch, self.reap.on_server) {
+                        Outcome::Kept => {}
+                        Outcome::Deleted { remote } => done.branches.push(DeletedBranch {
+                            worktree: item.path.clone(),
+                            branch: branch.clone(),
+                            remote,
+                        }),
+                        Outcome::ServerFailed(e) => {
+                            done.waiting.push(format!("branch {}: {e}", branch.name));
+                            server_failed = true; // the next may wait as long
+                            later = true;
+                        }
+                    }
+                }
+                if later && since(item.moved) < 2 * WORKTREE_FOR.max(keep) {
+                    let begun = Item {
+                        deleting: true,
+                        ..item.clone()
+                    };
+                    if let Err(e) = self.save(&begun) {
+                        done.problems.push(e);
+                    }
+                    continue;
+                }
             }
             let _ = std::fs::remove_file(self.record(item.id));
             // The one beside a worktree goes with its last item.

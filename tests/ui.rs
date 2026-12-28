@@ -1086,6 +1086,7 @@ fn deleted_build_output_is_brought_back_from_the_trash_tab() {
         moved: u64::MAX,
         owner: String::new(),
         git_dir: None,
+        branch: None,
         deleting: false,
         restored: None,
     };

@@ -25,7 +25,7 @@ Existing tools (claude-bulkhead, cc-reaper, SpawnSweep, claude-proc-cleanup …)
 - Stopping or archiving agent sessions themselves. Only resources are touched.
 - Killing anything inside a live session. A pass only reports hung processes there. A person can stop single resources by hand (§6.1).
 - Agents other than Claude Code. The policy works on `Session` values, so another source can be added (§4.1).
-- Removing branches, or worktrees that a person made. Those that Claude Code made go as a whole after a long time (§4.8).
+- Removing worktrees that a person made, and branches other than those of a removed worktree. Those that Claude Code made go as a whole after a long time (§4.8), and their branches after them (§4.9).
 
 ## 3. Key facts the design relies on
 
@@ -178,9 +178,23 @@ A whole worktree is reaped (`worktree-stale`) when all of this holds:
 - No `allow.paths` entry lies in or around it.
 - Nothing git knows would be lost (`worktree-kept`): it holds no other checkout, git keeps no submodule repositories with it, and its `HEAD` is on a branch, or its commit is on a branch, remote branch or tag. A lock keeps it, except Claude Code's own (`claude … (pid N)`) when that process is gone.
 
-Uncommitted changes and commits that were never pushed do not keep it (decided 2026-12-28). The branch stays with its commits. The folder goes to the trash with everything in it, ignored files such as `.env` included, and git keeps its record of the worktree, locked, until the trash gives it up. So `restore` brings back a worktree that works, and until then git counts its branch as checked out there. Only then git forgets the worktree. `restore` refuses when git has forgotten it, when the repository was moved, or when a worktree around it is in the trash too, and says where the files are. A record stays while the disk of its files is away.
+Uncommitted changes and commits that were never pushed do not keep it (decided 2026-12-28). The folder goes to the trash with everything in it, ignored files such as `.env` included, and git keeps its record of the worktree, locked, until the trash gives it up. So `restore` brings back a worktree that works, and until then git counts its branch as checked out there. Only then git forgets the worktree, and its branch goes (§4.9). `restore` refuses when git has forgotten it, when the repository was moved, or when a worktree around it is in the trash too, and says where the files are. A record stays while the disk of its files is away.
 
 A worktree without a session is left alone while a session source cannot be read, a session that is not dead has no known directory (§4.1), or another `~/.claude*` has transcripts from there. Its teardown is never run and no stack is stopped for it: that needs a dead session. Everything is judged again right before the move, the files included.
+
+### 4.9 Branches of removed worktrees
+
+When a worktree goes to the trash, the record keeps the name of its branch and the commit it points to. The branch is deleted (`branch-stale`, decided 2026-12-28) once the trash has deleted the worktree, and never earlier than 7 days after it went there: a trash emptied sooner frees the disk, and the record waits. Commits that were never pushed do not keep it. All of this must hold, and what git does not answer keeps the branch:
+
+- It still points to that commit, and no worktree has it checked out.
+- It is not the default branch of a remote, and its name is not one that people share (`main`, `master`, `trunk`, `dev`, `develop`, `development`, `staging`, `production`, `prod`, `gh-pages`, `release…`).
+- Every commit that no other branch, remote branch or tag has was written by the `user.email` of the repository. Its own copy on a remote does not count as another one.
+
+The log gets the commit, so `git branch <name> <commit>` works until git drops it. `reap_branches = false` keeps every branch.
+
+With `reap_remote_branches = true` its copy on the server goes first. It is off by default and `install` does not ask about it (decided 2026-12-28), because deleting it closes a pull request, others see it, and there is no trash. The copy is the branch of the same name, never the upstream, which can be the `main` it began from. It goes when the server says that it is not the default, its commits are all in the local branch, those that the default branch lacks and the newest one are the user's, and nobody pushes meanwhile (`--force-with-lease`). The push runs no hook. When the server does not answer or refuses, both stay and the next pass tries again, for 7 more days.
+
+A record written before 0.3.0 names no branch, so that branch stays.
 
 ## 5. Configuration and trust
 
@@ -200,6 +214,8 @@ hang_patterns = ["am instrument"]  # argv substrings of commands known to hang
 reap_disk = true
 worktree_threshold = "30d"  # when a whole worktree that Claude Code made goes (§4.8)
 reap_worktrees = true       # needs reap_disk
+reap_branches = true        # the branch of a removed worktree goes too (§4.9)
+reap_remote_branches = false  # and its copy on the server
 trash_for = "24h"           # how long deleted build output can be restored; "0h" deletes at once
 trash_limit = "20GB"        # past this the oldest is deleted earlier
 artifact_dirs = ["build", "node_modules", "vendor (composer.json, go.mod)"]  # replaces the built-in list (§4.2)

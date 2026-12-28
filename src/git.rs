@@ -19,7 +19,7 @@ pub struct Checkout {
 }
 
 /// Local git should answer at once; a stuck one (network filesystem, lock) must not hang the pass.
-const GIT_TIMEOUT: Duration = Duration::from_secs(20);
+pub(crate) const GIT_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// `git -C dir`, for a question about whatever repository `dir` is in.
 ///
@@ -277,7 +277,7 @@ pub fn is_kept_for(dir: &Path, path: &Path) -> bool {
         && dir.parent().is_some_and(|d| d.ends_with("worktrees"))
 }
 
-/// Make git forget the worktree that was at `path`; its branch stays. Nothing
+/// Make git forget the worktree that was at `path`, but not its branch. Nothing
 /// happens when somebody made a new one there or git has forgotten it already.
 pub fn forget_worktree(dir: &Path, path: &Path) -> Result<(), String> {
     if !is_kept_for(dir, path) || worktree_dir(path).is_some_and(|d| d == canonical(dir)) {

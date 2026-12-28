@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::assess::Policy;
+use crate::branch::Reap;
 use crate::disk::DiskThresholds;
 use crate::os::{canonical, home_dir, parse_duration};
 
@@ -46,6 +47,11 @@ pub struct Config {
     /// Inactivity after which a whole worktree goes.
     pub worktree_threshold: Option<String>,
     pub reap_worktrees: Option<bool>,
+    /// Whether the branch of such a worktree goes with it.
+    pub reap_branches: Option<bool>,
+    /// And its copy on the server, which closes a pull request. Never asked by
+    /// `install`, so that nobody turns it on by accident.
+    pub reap_remote_branches: Option<bool>,
     /// How long deleted build output can be brought back.
     pub trash_for: Option<String>,
     /// How much space it may take meanwhile.
@@ -201,6 +207,14 @@ impl Config {
                 false => None,
             },
         })
+    }
+
+    pub fn branches(&self) -> Reap {
+        let local = self.reap_branches.unwrap_or(true);
+        Reap {
+            local,
+            on_server: local && self.reap_remote_branches.unwrap_or(false),
+        }
     }
 
     pub fn reap_disk(&self) -> bool {
