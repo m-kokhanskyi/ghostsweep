@@ -254,7 +254,7 @@ After a pass that the timer started, in any mode, also a failed one, and at most
 - The timer passes `--timer`. Whether there is a terminal does not tell it: on Windows the task has a hidden console.
 - `curl` over HTTPS only, then the archive for this system and `SHA256SUMS`. The checksum must match, and the new program must start and report the version of its tag. Only then a rename puts it in place, so a failed update leaves the old program. An older or a preview release is never installed.
 - The checksums come from the same release. They catch a damaged download, not a taken-over GitHub account: who can publish a release there runs code on every computer with updates on.
-- A copy that Homebrew, Nix or cargo installed is left to them, and so is a build output.
+- A copy that Homebrew, Nix or cargo installed is left to them, and so is a build output. The timer starts a Homebrew copy through a link that `brew upgrade` keeps, never through its `Cellar/<version>` file.
 - A config that cannot be read may say no, so then there is no update. A key that a release accepted must therefore stay accepted for ever.
 - Without a network the next pass asks again. A release that does not install is tried again after a day.
 - An update replaces the program only. A release that changes the timer or the notification app needs `ghostsweep install` once, and its notes must say so.

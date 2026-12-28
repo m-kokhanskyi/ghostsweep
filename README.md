@@ -85,6 +85,15 @@ irm https://raw.githubusercontent.com/m-kokhanskyi/ghostsweep/main/install.ps1 |
 
 The scripts download the [latest release](https://github.com/m-kokhanskyi/ghostsweep/releases/latest), check its SHA-256, put one binary in `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\ghostsweep`) and run `ghostsweep install`, which sets up a launchd agent on macOS, a systemd user timer on Linux, or a scheduled task on Windows. There are builds for Intel and ARM on all three systems.
 
+With Homebrew, on macOS or Linux:
+
+```bash
+brew install ghostsweep/tap/ghostsweep
+ghostsweep install
+```
+
+`ghostsweep install` turns cleaning on. Homebrew's copy does not update itself: use `brew upgrade`.
+
 ## What gets cleaned, and when
 
 | Resource | Cleaned when |

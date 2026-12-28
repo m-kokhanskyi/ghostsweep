@@ -233,9 +233,9 @@ pub fn timer_path(path_env: &str) -> String {
 /// The installed binary's path. A binary inside a cargo `target/` dir would
 /// vanish with `cargo clean`, so it is refused.
 ///
-/// Kept as invoked, not resolved: a symlink such as Homebrew's
-/// `/opt/homebrew/bin/ghostsweep` survives upgrades, while the
-/// `Cellar/<version>` file behind it is removed by `brew cleanup`.
+/// Kept as invoked where the system tells that (macOS): a symlink such as
+/// Homebrew's `/opt/homebrew/bin/ghostsweep` survives upgrades. Linux tells
+/// only the file behind it, see [`lasting`].
 fn installed_exe() -> anyhow::Result<PathBuf> {
     let exe = std::env::current_exe()?;
     if exe
@@ -248,7 +248,25 @@ fn installed_exe() -> anyhow::Result<PathBuf> {
             exe.display()
         );
     }
-    Ok(exe)
+    Ok(lasting(exe))
+}
+
+/// Homebrew's link to `exe` when it is a file in the Cellar: `brew upgrade`
+/// removes `<prefix>/Cellar/<name>/<version>` and points the link at the new one.
+fn lasting(exe: PathBuf) -> PathBuf {
+    let link = || {
+        let version = exe.parent()?.parent()?;
+        let name = version.parent()?;
+        let cellar = name.parent()?;
+        if cellar.file_name()? != "Cellar" {
+            return None;
+        }
+        let inside = exe.strip_prefix(version).ok()?;
+        let opt = cellar.parent()?.join("opt").join(name.file_name()?);
+        let link = opt.join(inside);
+        (link.canonicalize().ok()? == exe.canonicalize().ok()?).then_some(link)
+    };
+    link().unwrap_or(exe)
 }
 
 fn run(program: &str, args: &[&str]) -> anyhow::Result<()> {
@@ -515,6 +533,29 @@ pub fn uninstall() -> anyhow::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn timer_path_of_a_homebrew_copy_survives_an_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let version = |v: &str| dir.path().join("Cellar/ghostsweep").join(v);
+        let exe = |v: &str| version(v).join("bin/ghostsweep");
+        for v in ["1", "2"] {
+            std::fs::create_dir_all(version(v).join("bin")).unwrap();
+            std::fs::write(exe(v), v).unwrap();
+        }
+        let opt = dir.path().join("opt/ghostsweep");
+        std::fs::create_dir(dir.path().join("opt")).unwrap();
+
+        assert_eq!(lasting(exe("1")), exe("1"), "no link");
+        std::os::unix::fs::symlink(version("2"), &opt).unwrap();
+        assert_eq!(lasting(exe("1")), exe("1"), "a link to another version");
+        assert_eq!(lasting(exe("2")), opt.join("bin/ghostsweep"));
+
+        let own = dir.path().join("own");
+        std::fs::write(&own, "").unwrap();
+        assert_eq!(lasting(own.clone()), own, "not from Homebrew");
+    }
 
     #[test]
     #[cfg(unix)]

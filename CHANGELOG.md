@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- On Linux the timer of a copy installed with Homebrew keeps working after `brew upgrade`.
+
 ## 0.1.0
 
 First version.
