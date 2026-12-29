@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "for g in \"$(command -v ghostsweep)\" \"$HOME/.local/bin/ghostsweep\" \"$HOME/.cargo/bin/ghostsweep\"; do [ -x \"$g\" ] && exec \"$g\" hook session-end; done; exit 0",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/session-end.sh\"",
             "timeout": 5
           }
         ]
@@ -28,5 +28,11 @@
   },
   "author": {
     "name": "Maksym Kokhanskyi"
-  }
+  },
+  "homepage": "https://github.com/m-kokhanskyi/ghostsweep",
+  "repository": "https://github.com/m-kokhanskyi/ghostsweep",
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://github.com/m-kokhanskyi/ghostsweep#readme",
+  "supportUrl": "https://github.com/m-kokhanskyi/ghostsweep/issues",
+  "privacyPolicyUrl": "https://github.com/m-kokhanskyi/ghostsweep/blob/main/PRIVACY.md"
 }
